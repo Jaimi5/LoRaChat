@@ -148,10 +148,17 @@ void MessageManager::processReceivedMessage(messagePort port, DataMessage* messa
     ESP_LOGI(MANAGER_TAG, "APP_RX src=0x%04X seq=%u app=%u", message->addrSrc,
              (unsigned)message->messageId, (unsigned)message->appPortSrc);
 
+    bool delivered = false;
     for (auto service : services) {
         if (service->serviceId == message->appPortDst) {
             service->processReceivedMessage(port, message);
+            delivered = true;
         }
+    }
+
+    if (!delivered) {
+        ESP_LOGW(MANAGER_TAG, "No application on port %u, message from 0x%04X dropped",
+                 (unsigned)message->appPortDst, message->addrSrc);
     }
 }
 

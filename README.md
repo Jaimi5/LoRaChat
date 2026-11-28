@@ -22,6 +22,7 @@ You can join LoRaMesher's and LoRaChat's developers and users on **[Discord](htt
 - [Configuration](#configuration)
 - [Minimal example: from the Internet to a mesh node and back](#minimal-example-from-the-internet-to-a-mesh-node-and-back)
 - [Chat over Bluetooth](#chat-over-bluetooth)
+- [Monitor reports](#monitor-reports)
 - [Adding a new application](#adding-a-new-application)
 - [Running experiments with the test harness](#running-experiments-with-the-test-harness)
 - [Known limitations](#known-limitations)
@@ -42,7 +43,7 @@ If you use LoRaChat in a project, let us know through an issue or on Discord and
 
 ## Demonstrator
 
-A live view of a permanent 12-node LoRa mesh testbed running LoRaChat's monitoring application is available [here](https://tomir.ac.upc.edu/loraupc/index.php). It shows the network topology reconstructed from the neighbor reports that each node publishes over MQTT.
+A live view of a permanent 16-node LoRa mesh testbed running LoRaChat's monitoring application is available [here](https://tomir.ac.upc.edu/loraupc/index.php). It shows the network topology reconstructed from the neighbor reports that each node publishes over MQTT. The testbed runs the `ttgo-t-beam-v2` environment of this repository (TDMA-based LoRaMesher 2.0.0, spreading factor 10): a main cluster of 13 nodes and a remote cluster of 3 nodes joined by a single 3.5 km link. [Monitor reports](#monitor-reports) describes the messages the view is built from.
 
 ## Architecture
 
@@ -87,7 +88,7 @@ Outside `src/`, `Testing/` contains the Python test harness and `scripts/testbed
 LoRaChat builds against two versions of LoRaMesher. The version is selected by the PlatformIO environment, without code changes.
 
 - **LoRaMesher 0.0.11** (environments without suffix): the original CSMA-based distance-vector version, described in the [LoRaMesher SoftwareX paper](https://doi.org/10.1016/j.softx.2026.102570). It supports reliable transfer of large payloads (`sendReliablePacket`). Choose this version if your application sends payloads larger than one LoRa packet.
-- **TDMA-based LoRaMesher** (environments with suffix `-v2`): the complete rewrite first released as [LoRaMesher v1.0.0](https://github.com/LoRaMesher/LoRaMesher/tree/v1.0.0), in which an elected network manager schedules transmissions in a superframe. For reproducible builds, `platformio.ini` pins commit [`134ae25`](https://github.com/LoRaMesher/LoRaMesher/commit/134ae25ff788c40131e3ef744126ff21f6fa038f) of the LoRaMesher `new_loramesher` branch, which contains APIs that LoRaChat needs and that are not in the `v1.0.0` tag. The build flag `USE_LORAMESHER_V2` enables this version. Reliable large-payload transfer is not yet available with it.
+- **TDMA-based LoRaMesher** (environments with suffix `-v2`): the complete rewrite of LoRaMesher, in which an elected network manager schedules transmissions in a superframe. `platformio.ini` pins LoRaMesher 2.0.0 at commit [`41f9b68`](https://github.com/LoRaMesher/LoRaMesher/commit/41f9b68f0339d5b6dd8a796936945e828b273402), the version that runs on the testbed, together with RadioLib 7.7.1. The build flag `USE_LORAMESHER_V2` enables this version. LoRaChat v1.0.x pinned the earlier commit `134ae25`, which is not compatible on the air with 2.0.0, so all nodes of a network must run the same version. With this version, every LoRaChat message must fit into one LoRa packet.
 
 Applications are the same for both versions. Only `LoRaMeshService` and the monitor and simulator modules contain version-specific code.
 
@@ -114,7 +115,7 @@ Build, flash, and monitor a node:
 ```bash
 git clone https://github.com/Jaimi5/LoRaChat.git
 cd LoRaChat
-git checkout v1.0.1                                  # optional: the released version
+git checkout v1.1.0                                  # optional: the released version
 
 pio run -e ttgo-t-beam                               # build
 pio run -e ttgo-t-beam -t upload                     # build and flash the connected board
@@ -214,6 +215,27 @@ Limitations:
 - Only one-to-one texts are supported, not broadcast or groups.
 - Texts and nicknames are not encrypted or authenticated (see [Known limitations](#known-limitations)). A nickname is whatever the sending node claims, which is why the address is always shown next to it.
 - Bluetooth Classic serial is supported by Android terminal apps, but not by iOS.
+
+## Monitor reports
+
+With `MQTT_MON_ENABLED`, every node runs the monitor application (`MonApp`, application port 16). Every `MON_SENDING_EVERY` milliseconds it sends its list of direct neighbors to the closest gateway, which publishes it on the MQTT topic `to-server/<address of the reporting node>`:
+
+```json
+{"RT": {"messageId": 165, "addrSrc": 5284, "addrDst": 24336, "messageSize": 26,
+  "RTcount": 65535, "uptime": 2040382078, "TxQ": 0, "RxQ": 0, "number_of_neighbors": 2,
+  "rt": [
+    {"neighbor": 13352, "next_hop": 13352, "link_quality": 231, "hop_count": 1},
+    {"neighbor": 23896, "next_hop": 23896, "link_quality": 246, "hop_count": 1}
+  ]}}
+```
+
+- `addrSrc` is the reporting node and `addrDst` the gateway that forwarded the report (0 when a gateway publishes its own report). Addresses are decimal.
+- `uptime` is the time since boot of the reporting node, in milliseconds.
+- `link_quality` ranges from 0 to 255. With LoRaMesher 0.0.11 it is always 0, and `hop_count` carries the routing metric.
+- A report that does not fit into one LoRa packet is split into several messages with the same `messageId`. `number_of_neighbors` counts the entries of one message, not of the whole report.
+- By default only direct neighbors are reported. `MON_REPORT_ALL_ROUTES` adds the multi-hop routes.
+
+The topology of the mesh is obtained by collecting these messages from all nodes, for example with `mosquitto_sub -t 'to-server/#'`.
 
 ## Adding a new application
 

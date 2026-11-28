@@ -737,11 +737,15 @@ void LoRaMeshService::loopReceivedPackets() {
         // Create a DataMessage from the received packet
         DataMessage* message = createDataMessage(packet);
 
-        // Process the packet
-        MessageManager::getInstance().processReceivedMessage(LoRaMeshPort, message);
+        if (message) {
+            // Process the packet
+            MessageManager::getInstance().processReceivedMessage(LoRaMeshPort, message);
 
-        // Delete the message
-        vPortFree(message);
+            // Delete the message
+            vPortFree(message);
+        } else {
+            ESP_LOGE(LMS_TAG, "No memory for a received message, dropped");
+        }
 
         // Delete the packet when used. It is very important to call this function to release the
         // memory of the packet.
@@ -878,6 +882,10 @@ void LoRaMeshService::send(DataMessage* message) {
     ESP_LOGV(LMS_TAG, "Heap size send: %d", ESP.getFreeHeap());
 
     LoRaMeshMessage* loraMeshMessage = createLoRaMeshMessage(message);
+    if (!loraMeshMessage) {
+        ESP_LOGE(LMS_TAG, "No memory to send a message, dropped");
+        return;
+    }
 
 #if SEND_RELIABLE == 0
     radio.createPacketAndSend(message->addrDst, (uint8_t*)loraMeshMessage,
