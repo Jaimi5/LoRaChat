@@ -1,12 +1,12 @@
 # Changelog
 
-## v1.1.0 (unreleased)
+## v1.1.0 (2026-12-01)
 
 The version that runs on the 16-node UPC testbed.
 
 ### Changed
 
-- The TDMA-based LoRaMesher environments (`-v2`) now build against LoRaMesher 2.0.0, pinned at commit `41f9b68`, with RadioLib 7.7.1. LoRaMesher 2.0.0 is not compatible on the air with the commit pinned by v1.0.x (`134ae25`), so all nodes of a network must be updated together.
+- The TDMA-based LoRaMesher environments (`-v2`) now build against LoRaMesher 2.0.0, pinned at tag `v2.0.0-rc1` (commit `41f9b68`), with RadioLib 7.7.1. LoRaMesher 2.0.0 is not compatible on the air with the commit pinned by v1.0.x (`134ae25`), so all nodes of a network must be updated together.
 
 ### Added
 
