@@ -11,7 +11,7 @@
 // #define NAYAD_V1R2
 // #define MAKERFABS_SENSELORA_MOISTURE
 #if defined USE_LORAMESHER_V2
-#define LORAMESHER_VERSION "v1.0.0"
+#define LORAMESHER_VERSION "v2.0.0"
 #else
 #define LORAMESHER_VERSION "v0.0.11"
 #endif
@@ -407,6 +407,60 @@
 
 // If defined 0 the packets will be sent unreliably
 #define SEND_RELIABLE 0
+
+// --- LoRaMesher 2.0.0 feature tests (v2 only; all 0 = previous behaviour) ---
+// 1 = sim packets go out with SendReliable (ACK/retry); outcome logged as APP_ACK/APP_FAIL
+#define SIM_RELIABLE 0
+// 0 = off, 1 = join SIM_GROUP_ADDR as a member only (no unicast burst),
+// 2 = join and send the sim burst to the group with ACKs (GROUP_TX/GROUP_RX/GROUP_WIN)
+#define SIM_GROUP 0
+// Group address, must be in the library's group range [0x8000, 0xFFFE]
+#define SIM_GROUP_ADDR 0xFF00
+// Group ACK collection window per message (ms); spans several superframes at high SF
+#define SIM_GROUP_WINDOW_MS 120000
+// 1 = periodically Stop() the mesher for SIM_STOPSTART_OFF_MS every SIM_STOPSTART_PERIOD_MS
+// 2 = same, but SaveState() into a MemoryStateStore before each Stop() so Start() resumes
+//     (needs LM_HAS_MEMBER_SLEEP)
+#define SIM_STOPSTART 0
+#define SIM_STOPSTART_PERIOD_MS 600000
+#define SIM_STOPSTART_OFF_MS 120000
+// >0: if this node is Network Manager when uptime enters [X, X+60 s], log NM_FAILOVER and restart
+#define SIM_NM_FAILOVER_MS 0
+
+// --- Member sleep (needs LM_HAS_MEMBER_SLEEP, env ttgo-t-beam-v2-sleep) ---
+// 0 = off, 1 = light sleep in SLEEP slots, 2 = deep sleep through long SLEEP runs
+// (light sleep for shorter ones). The Network Manager never sleeps.
+#define SIM_SLEEP_MODE 0
+// Shortest SLEEP run worth a deep sleep (reboot) (ms)
+#define LORA_DEEP_SLEEP_MIN_MS 30000
+// Time from a deep-sleep wake-up to the protocol running again (ms); compare with
+// rst:0x5 -> BOOT_READY in the logs. AP8 smoke (2026-10-11, 133 wakes): p50 2101,
+// p95 3471, max 3497 ms -> max x 1.2. About 1.7 s of it is the VERBOSE ESP-IDF
+// startup log (CONFIG_LOG_DEFAULT_LEVEL=5, ~20 KB at 115200 baud).
+#define LORA_DEEP_SLEEP_BOOT_MS 4200
+
+// PDR send loop: 0 = classic sendPacketsToServer (vTaskDelay pacing), 1 = sendPacketsOnSchedule
+// (persistent clock, waits for IsReadyToSend, survives deep sleep). Set it explicitly so the
+// sleep and no-sleep cells of a comparison use the same loop; default follows SIM_SLEEP_MODE.
+#ifndef SIM_SEND_PATH
+#define SIM_SEND_PATH (SIM_SLEEP_MODE != 0)
+#endif
+
+#if SIM_SLEEP_MODE && !defined(LM_HAS_MEMBER_SLEEP)
+#error "SIM_SLEEP_MODE needs LoRaMesher with member sleep (env ttgo-t-beam-v2-sleep)"
+#endif
+#if SIM_STOPSTART == 2 && !defined(LM_HAS_MEMBER_SLEEP)
+#error "SIM_STOPSTART 2 needs LoRaMesher with SaveState() (env ttgo-t-beam-v2-sleep)"
+#endif
+#if SIM_SEND_PATH == 1 && !defined(LM_HAS_MEMBER_SLEEP)
+#error "SIM_SEND_PATH 1 needs LoRaMesher with member sleep (env ttgo-t-beam-v2-sleep)"
+#endif
+#if SIM_SLEEP_MODE == 2 && SIM_SEND_PATH == 0
+#error "SIM_SLEEP_MODE 2 needs SIM_SEND_PATH 1: the classic loop's progress is lost in deep sleep"
+#endif
+#if SIM_STOPSTART == 2 && SIM_SLEEP_MODE == 2
+#error "SIM_STOPSTART 2 (MemoryStateStore) and SIM_SLEEP_MODE 2 (RtcStateStore) need different state stores"
+#endif
 
 // Simulator Delay Configuration (all times in milliseconds unless specified)
 #define SIM_NETWORK_PROPAGATION_MULTIPLIER 5

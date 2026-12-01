@@ -226,6 +226,10 @@ void MqttService::mqtt_app_start(const char* client_id) {
     mqtt_cfg.uri = uri.c_str();
     mqtt_cfg.client_id = client_id;
     mqtt_cfg.buffer_size = 2048;
+    if (strlen(MQTT_USERNAME) > 0) {
+        mqtt_cfg.username = MQTT_USERNAME;
+        mqtt_cfg.password = MQTT_PASSWORD;
+    }
 
     client = esp_mqtt_client_init(&mqtt_cfg);
     /* The last argument may be used to pass data to the event handler, in this example

@@ -1,0 +1,46 @@
+name: Build
+
+# Builds every PlatformIO environment, so that a change that breaks one board or one
+# LoRaMesher version is caught before it reaches main.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env:
+          # LoRaMesher 0.0.11
+          - ttgo-t-beam
+          - ttgo-t-beam-v1-2
+          - ttgo-lora32-v1
+          - esp-wrover-kitNAYAD_V1R2
+          - MAKERFABS_SENSELORA_MOISTURE
+          # TDMA-based LoRaMesher 2.0.0
+          - ttgo-t-beam-v2
+          - ttgo-t-beam-v1-2-v2
+          - ttgo-lora32-v1-v2
+          - MAKERFABS_SENSELORA_MOISTURE-v2
+          - ttgo-t-beam-v2-sleep
+          # LoRaMesher commit pinned by LoRaChat v1.0.x
+          - ttgo-t-beam-v2-old
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.platformio
+          key: pio-${{ matrix.env }}-${{ hashFiles('platformio.ini') }}
+          restore-keys: pio-${{ matrix.env }}-
+      - name: Install PlatformIO
+        run: pip install platformio
+      - name: Build
+        run: pio run -e ${{ matrix.env }}
