@@ -202,7 +202,7 @@ TEST(StatusNeighbours, UnknownSignalComesLast) {
 }
 
 TEST(StatusScreen, SensorJoined) {
-    EXPECT_EQ(grid(joinedSensor()), "~ 0A3F JOINED   3.98V\n"
+    EXPECT_EQ(grid(joinedSensor()), "~ 0A3F JOINED     74%\n"
                                     "GOOD   12s\n"
                                     "via 0B12 +6.5  2 hops\n"
                                     "0B12  -97dBm +6.5  4s\n"
@@ -223,7 +223,7 @@ TEST(StatusScreen, SensorDiscovery) {
     statusAddNeighbour(s, neighbour(0x0B12, -104, -3.0F, 6));
     s.uptimeSeconds = 121;
     ScreenModel model = build(s);
-    EXPECT_EQ(grid(model), "? 0A3F DISCOVER 3.98V\n"
+    EXPECT_EQ(grid(model), "? 0A3F DISCOVER   74%\n"
                            "SEARCH 48s\n"
                            "no sync yet\n"
                            "0B12 -104dBm -3.0  6s\n"
@@ -239,7 +239,7 @@ TEST(StatusScreen, SensorInstallMode) {
     s.installSeconds = 9 * 60 + 42;
     s.nextHopSnrDb = -6.5F;
     s.lastHeardSeconds = 4;
-    EXPECT_EQ(grid(s), "! 0A3F INSTALL  3.98V\n"
+    EXPECT_EQ(grid(s), "! 0A3F INSTALL    74%\n"
                        "FAIR    4s\n"
                        "via 0B12 -6.5dB  9:42\n"
                        "0B12  -97dBm +6.5  4s\n"
@@ -355,16 +355,16 @@ TEST(StatusScreen, SensorStateWordsAndIcons) {
         ScreenIcon icon;
         bool inverted;
     } cases[] = {
-        {MeshState::INITIALIZING, "0A3F INIT     3.98V", "SEARCH  7s", ScreenIcon::SEARCHING,
+        {MeshState::INITIALIZING, "0A3F INIT       74%", "SEARCH  7s", ScreenIcon::SEARCHING,
          false},
-        {MeshState::DISCOVERY, "0A3F DISCOVER 3.98V", "SEARCH  7s", ScreenIcon::SEARCHING, false},
-        {MeshState::JOINING, "0A3F JOINING  3.98V", "JOIN    7s", ScreenIcon::JOINING, false},
-        {MeshState::NORMAL_OPERATION, "0A3F JOINED   3.98V", "GOOD   12s", ScreenIcon::JOINED,
+        {MeshState::DISCOVERY, "0A3F DISCOVER   74%", "SEARCH  7s", ScreenIcon::SEARCHING, false},
+        {MeshState::JOINING, "0A3F JOINING    74%", "JOIN    7s", ScreenIcon::JOINING, false},
+        {MeshState::NORMAL_OPERATION, "0A3F JOINED     74%", "GOOD   12s", ScreenIcon::JOINED,
          false},
-        {MeshState::NETWORK_MANAGER, "0A3F MANAGER  3.98V", "GOOD   12s", ScreenIcon::JOINED,
+        {MeshState::NETWORK_MANAGER, "0A3F MANAGER    74%", "GOOD   12s", ScreenIcon::JOINED,
          false},
-        {MeshState::FAULT_RECOVERY, "0A3F RECOVER  3.98V", "RECOVER", ScreenIcon::FAULT, true},
-        {MeshState::NM_ELECTION, "0A3F ELECTION 3.98V", "ELECTION", ScreenIcon::FAULT, true},
+        {MeshState::FAULT_RECOVERY, "0A3F RECOVER    74%", "RECOVER", ScreenIcon::FAULT, true},
+        {MeshState::NM_ELECTION, "0A3F ELECTION   74%", "ELECTION", ScreenIcon::FAULT, true},
     };
     for (const auto& c : cases) {
         StatusSnapshot s = joinedSensor();
@@ -420,7 +420,7 @@ TEST(StatusScreen, FaultKeepsItsWordInInstallMode) {
     s.installSeconds = 30;
     s.meshState = MeshState::FAULT_RECOVERY;
     ScreenModel model = build(s);
-    EXPECT_STREQ(model.header, "0A3F RECOVER  3.98V");
+    EXPECT_STREQ(model.header, "0A3F RECOVER    74%");
     EXPECT_EQ(model.icon, ScreenIcon::FAULT);
 }
 
@@ -508,7 +508,7 @@ TEST(StatusScreen, PowerField) {
     StatusSnapshot s = joinedSensor();
     s.externalPower = true;
     s.meshState = MeshState::DISCOVERY;
-    EXPECT_STREQ(build(s).header, "0A3F DISCOVER+3.98V");
+    EXPECT_STREQ(build(s).header, "0A3F DISCOVER  +74%");
     s.batteryPresent = false;
     EXPECT_STREQ(build(s).header, "0A3F DISCOVER   USB");
     s.externalPower = false;
@@ -518,9 +518,9 @@ TEST(StatusScreen, PowerField) {
     EXPECT_STREQ(build(s).header, "0A3F DISCOVER    --");
     s.powerKnown = true;
     s.batteryMv = 4196;
-    EXPECT_STREQ(build(s).header, "0A3F DISCOVER 4.20V");
+    EXPECT_STREQ(build(s).header, "0A3F DISCOVER  100%");
     s.batteryMv = 0xFFFFFFFF;
-    EXPECT_STREQ(build(s).header, "0A3F DISCOVER 9.99V");
+    EXPECT_STREQ(build(s).header, "0A3F DISCOVER  100%");
 }
 
 TEST(StatusScreen, LastRowPriority) {

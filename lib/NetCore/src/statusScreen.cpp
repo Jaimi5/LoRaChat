@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "batteryLevel.h"
 #include "linkQuality.h"
 
 namespace {
@@ -100,10 +101,9 @@ int clampDbm(int dbm) {
 
 void formatPower(char* out, size_t size, const StatusSnapshot& s) {
     if (s.powerKnown && s.batteryPresent) {
-        unsigned centivolts =
-            static_cast<unsigned>((std::min<uint32_t>(s.batteryMv, 9990) + 5) / 10);
-        std::snprintf(out, size, "%s%u.%02uV", s.externalPower ? "+" : "", centivolts / 100,
-                      centivolts % 100);
+        // A '+' marks external power: the charger raises the voltage, so the level reads high.
+        std::snprintf(out, size, "%s%u%%", s.externalPower ? "+" : "",
+                      static_cast<unsigned>(batteryPercentFromMv(s.batteryMv)));
     } else if (s.powerKnown && s.externalPower) {
         std::snprintf(out, size, "USB");
     } else {

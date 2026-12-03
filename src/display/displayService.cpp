@@ -1,9 +1,11 @@
 #include "displayService.h"
 #include "images.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstring>
 
+#include "batteryLevel.h"
 #include "displayText.h"
 
 #include "esp_ota_ops.h"
@@ -33,6 +35,9 @@ static constexpr int ROW_HEIGHT = 8;
 static constexpr int HEADER_TEXT_X = 2 * CHAR_WIDTH;
 static constexpr int BIG_LINE_Y = ROW_HEIGHT;
 static constexpr int FIRST_ROW_Y = 3 * ROW_HEIGHT;
+/** Rows of the logo screen: the title, the battery level and the logo. */
+static constexpr int LOGO_LEVEL_Y = ROW_HEIGHT;
+static constexpr int LOGO_Y = 2 * ROW_HEIGHT;
 static const char* const COMMAND_NAMES[] = {"On", "Off", "Blink", "Clear", "Text", "Logo"};
 
 void DisplayService::init(bool gateway) {
@@ -292,8 +297,21 @@ void DisplayService::drawLogo() {
     display_.setTextColor(WHITE);
     display_.setCursor((DISPLAY_WIDTH - static_cast<int>(strlen(TITLE)) * CHAR_WIDTH) / 2, 0);
     display_.print(TITLE);
-    display_.drawXBitmap((DISPLAY_WIDTH - LOGO_WIDTH) / 2, 15, logo_bmp, LOGO_WIDTH, LOGO_HEIGHT,
-                         WHITE);
+    // Battery level under the title, so it is read at power-on without waiting for the status.
+    PowerState power;
+    if (InitDevices::readPower(power) && power.batteryPresent) {
+        char level[32];
+        unsigned centivolts =
+            static_cast<unsigned>((std::min<uint32_t>(power.batteryMv, 9990) + 5) / 10);
+        snprintf(level, sizeof(level), "Battery %u%% %u.%02uV",
+                 static_cast<unsigned>(batteryPercentFromMv(power.batteryMv)), centivolts / 100,
+                 centivolts % 100);
+        display_.setCursor((DISPLAY_WIDTH - static_cast<int>(strlen(level)) * CHAR_WIDTH) / 2,
+                           LOGO_LEVEL_Y);
+        display_.print(level);
+    }
+    display_.drawXBitmap((DISPLAY_WIDTH - LOGO_WIDTH) / 2, LOGO_Y, logo_bmp, LOGO_WIDTH,
+                         LOGO_HEIGHT, WHITE);
     display_.display();
 }
 

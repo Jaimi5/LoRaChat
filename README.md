@@ -108,6 +108,8 @@ The project uses [PlatformIO](https://platformio.org/) with the Arduino framewor
 |---|---|
 | `tbeam` | Release image for both T-Beam revisions |
 | `tbeam-debug` | Same image with verbose logs, heap poisoning and heap tracing |
+| `t3s3` | Release image for the LilyGO T3-S3 V1.2 (ESP32-S3, SX1262). Not yet tested on hardware |
+| `t3s3-debug` | Same image with verbose logs, heap poisoning and heap tracing |
 | `native` | Unit tests of the pure logic in `lib/` (GoogleTest) |
 
 ```bash
@@ -164,7 +166,7 @@ Site settings are kept out of git. Copy `src/config_local.example.h` to `src/con
 - `LORA_MANAGER_ID`: address of the node that acts as LoRaMesher network manager.
 - `OTA_SERVER_URL`: folder with `manifest.bin` and `firmware.bin` for updates. Default `http://loramesher.com/fw/<environment>/`; on the bench the PC running `scripts/ota_tools/fw_server.py`. Empty disables the update check.
 
-Product settings (features, LoRa radio parameters, monitor period) are in `src/config.h`, board pins in `src/boards/tbeam.h`. ESP-IDF options are in `sdkconfig.<environment>`.
+Product settings (features, LoRa radio parameters, monitor period) are in `src/config.h`, board pins in `src/boards/tbeam.h` and `src/boards/t3s3.h`. ESP-IDF options are in `sdkconfig.<environment>`.
 
 ## Node roles and the serial console
 

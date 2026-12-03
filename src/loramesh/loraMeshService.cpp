@@ -82,7 +82,10 @@ loramesher::power::SleepResult LoRaMeshService::onPrepareSleep(
         gpio_deep_sleep_hold_en();
         sleepStats.deepPending = 1;
         sleepStats.deepPlannedMs = context.sleep_duration_ms;
+#if !ARDUINO_USB_CDC_ON_BOOT
+        // Not on the USB serial port: its flush never returns without a host.
         Serial.flush();
+#endif
     } else {
         lightSleepPlannedMs_ = context.sleep_duration_ms;
     }
@@ -113,6 +116,9 @@ void LoRaMeshService::initLoraMesherService(bool networkManager, SleepMode sleep
     loramesher::RadioConfig radioConfig(LORA_RADIO_TYPE, LORA_FREQUENCY, LORA_SPREADING_FACTOR,
                                         LORA_BANDWIDTH, LORA_CODING_RATE, LORA_POWER,
                                         LORA_SYNC_WORD, LORA_CRC, LORA_PREAMBLE_LENGTH);
+#ifdef LORA_TCXO_VOLTAGE
+    radioConfig.setTcxoVoltage(LORA_TCXO_VOLTAGE);
+#endif
 
     loramesher::LoRaMeshProtocolConfig meshConfig;
 

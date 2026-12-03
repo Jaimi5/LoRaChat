@@ -10,7 +10,13 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "soc/rtc.h"
+#if CONFIG_IDF_TARGET_ESP32
 #include "soc/rtc_wdt.h"
+#else
+// The rtc_wdt driver of this ESP-IDF only builds for the ESP32. The watchdog HAL also applies
+// the stage 0 scaling of the later chips.
+#include "hal/wdt_hal.h"
+#endif
 
 #include "loramesh/loraMeshService.h"
 #include "otaKeys.h"
@@ -229,7 +235,30 @@ void OtaBootGuard::startSelfTest() {
 #endif
 }
 
+#if !CONFIG_IDF_TARGET_ESP32
+static wdt_hal_context_t rtcWatchdog;
+
+/** Stage timeout of the watchdog HAL, in slow clock cycles, for @p timeoutMs of real time. */
+static uint32_t rtcWatchdogTicks(uint32_t timeoutMs) {
+    uint64_t ticks =
+        static_cast<uint64_t>(rtcWatchdogSetting(timeoutMs)) * rtc_clk_slow_freq_get_hz() / 1000;
+    return ticks > UINT32_MAX ? UINT32_MAX : static_cast<uint32_t>(ticks);
+}
+#endif
+
+/** Stops the RTC watchdog. */
+static void disableRtcWatchdog() {
+#if CONFIG_IDF_TARGET_ESP32
+    rtc_wdt_disable();
+#else
+    wdt_hal_write_protect_disable(&rtcWatchdog);
+    wdt_hal_disable(&rtcWatchdog);
+    wdt_hal_write_protect_enable(&rtcWatchdog);
+#endif
+}
+
 void OtaBootGuard::armRtcWatchdog(uint32_t timeoutMs) {
+#if CONFIG_IDF_TARGET_ESP32
     rtc_wdt_protect_off();
     rtc_wdt_disable();
     rtc_wdt_set_length_of_reset_signal(RTC_WDT_SYS_RESET_SIG, RTC_WDT_LENGTH_3_2us);
@@ -237,15 +266,32 @@ void OtaBootGuard::armRtcWatchdog(uint32_t timeoutMs) {
     rtc_wdt_set_time(RTC_WDT_STAGE0, rtcWatchdogSetting(timeoutMs));
     rtc_wdt_enable();
     rtc_wdt_protect_on();
+#else
+    // The init stops the watchdog and switches every stage off.
+    wdt_hal_init(&rtcWatchdog, WDT_RWDT, 0, false);
+    wdt_hal_write_protect_disable(&rtcWatchdog);
+    wdt_hal_config_stage(&rtcWatchdog, WDT_STAGE0, rtcWatchdogTicks(timeoutMs),
+                         WDT_STAGE_ACTION_RESET_SYSTEM);
+    wdt_hal_enable(&rtcWatchdog);
+    wdt_hal_write_protect_enable(&rtcWatchdog);
+#endif
     ESP_LOGI(BG_TAG, "RTC watchdog %u ms, slow clock %u Hz", timeoutMs,
              static_cast<unsigned>((1000000ull << 19) / esp_clk_slowclk_cal_get()));
 }
 
 void OtaBootGuard::extendRtcWatchdog(uint32_t timeoutMs) {
+#if CONFIG_IDF_TARGET_ESP32
     rtc_wdt_protect_off();
     rtc_wdt_set_time(RTC_WDT_STAGE0, rtcWatchdogSetting(timeoutMs));
     rtc_wdt_feed();
     rtc_wdt_protect_on();
+#else
+    wdt_hal_write_protect_disable(&rtcWatchdog);
+    wdt_hal_config_stage(&rtcWatchdog, WDT_STAGE0, rtcWatchdogTicks(timeoutMs),
+                         WDT_STAGE_ACTION_RESET_SYSTEM);
+    wdt_hal_feed(&rtcWatchdog);
+    wdt_hal_write_protect_enable(&rtcWatchdog);
+#endif
 }
 
 void OtaBootGuard::runSelfTestTask() {
@@ -292,7 +338,7 @@ void OtaBootGuard::runContactTask() {
 void OtaBootGuard::finishSelfTest(SelfTestVerdict verdict, FailReason reason) {
     if (verdict == SelfTestVerdict::PASS) {
         esp_err_t err = esp_ota_mark_app_valid_cancel_rollback();
-        rtc_wdt_disable();
+        disableRtcWatchdog();
         saveRecord(BootGuardLogic::onSelfTestPassed(record()));
         {
             std::lock_guard<std::mutex> lock(mutex_);

@@ -2,6 +2,8 @@
 #include <Arduino.h>
 #include "config.h"
 
+#include "batteryLevel.h"
+
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -26,11 +28,14 @@ std::mutex& InitDevices::i2cMutex() {
     return busMutex;
 }
 
+#if defined(HAS_PMU) || defined(USER_BUTTON_PIN)
+static std::function<void()> powerKeyHandler;
+#endif
+
 #ifdef HAS_PMU
 static std::unique_ptr<XPowersLibInterface> PMU;
 
 static TaskHandle_t pmuIrqTaskHandle = nullptr;
-static std::function<void()> powerKeyHandler;
 
 // The charge LED follows the charger (on while charging, off when full, blinking on a charge
 // fault) when a battery is fitted. Without one it stays off: there is nothing to charge.
@@ -163,13 +168,104 @@ void InitDevices::startPmuIrqTask() {
 }
 #endif
 
+#ifdef USER_BUTTON_PIN
+static TaskHandle_t buttonTaskHandle = nullptr;
+
+// The task looks at the button this often: an edge is lost while the MCU sleeps.
+static constexpr uint32_t BUTTON_POLL_MS = 500;
+// While the button is held the task looks more often, to see the release soon.
+static constexpr uint32_t BUTTON_HELD_POLL_MS = 50;
+// A button that stays low this long is reported, then again at every report period.
+static constexpr int64_t BUTTON_STUCK_US = 10LL * 1000 * 1000;
+static constexpr int64_t BUTTON_STUCK_REPORT_US = 60LL * 1000 * 1000;
+
+static void onButtonIrq() {
+#if PMU_KEY_WAKES_LIGHT_SLEEP
+    // A level interrupt repeats while the button is held. It stays masked until the task has
+    // seen the button released.
+    gpio_intr_disable(static_cast<gpio_num_t>(USER_BUTTON_PIN));
+#endif
+    BaseType_t woken = pdFALSE;
+    xTaskNotifyFromISR(buttonTaskHandle, 1, eSetBits, &woken);
+    if (woken) portYIELD_FROM_ISR();
+}
+
+// A press calls the handler once. The node cannot sleep while the button is low, so a button
+// that stays low is logged.
+static void buttonTask(void*) {
+    bool held = false;
+    int64_t lowSinceUs = 0;
+    int64_t nextReportUs = 0;
+    for (;;) {
+        uint32_t notified = 0;
+        xTaskNotifyWait(0, UINT32_MAX, &notified,
+                        pdMS_TO_TICKS(held ? BUTTON_HELD_POLL_MS : BUTTON_POLL_MS));
+        int64_t nowUs = esp_timer_get_time();
+        if (digitalRead(USER_BUTTON_PIN) != LOW) {
+            held = false;
+#if PMU_KEY_WAKES_LIGHT_SLEEP
+            gpio_intr_enable(static_cast<gpio_num_t>(USER_BUTTON_PIN));
+#endif
+            continue;
+        }
+        if (!held) {
+            held = true;
+            lowSinceUs = nowUs;
+            nextReportUs = nowUs + BUTTON_STUCK_US;
+            if (powerKeyHandler) powerKeyHandler();
+        } else if (nowUs >= nextReportUs) {
+            nextReportUs = nowUs + BUTTON_STUCK_REPORT_US;
+            ESP_LOGW(ID_TAG, "Button low for %u s, the MCU stays awake",
+                     static_cast<unsigned>((nowUs - lowSinceUs) / 1000000));
+        }
+    }
+}
+
+static void startButtonTask() {
+    if (xTaskCreate(buttonTask, "Button", 3072, nullptr, 2, &buttonTaskHandle) != pdPASS) {
+        buttonTaskHandle = nullptr;
+        ESP_LOGE(ID_TAG, "Button task creation failed");
+        return;
+    }
+    pinMode(USER_BUTTON_PIN, INPUT_PULLUP);
+#if PMU_KEY_WAKES_LIGHT_SLEEP
+    // The wake-up source needs a level interrupt, which the pin interrupt then shares.
+    attachInterrupt(USER_BUTTON_PIN, onButtonIrq, ONLOW);
+    InitDevices::armPowerKeyWake(true);
+#else
+    attachInterrupt(USER_BUTTON_PIN, onButtonIrq, FALLING);
+#endif
+}
+#endif
+
+#ifdef HAS_ADC_BATTERY
+// A voltage below this is the divider of an empty battery connector, not a cell.
+static constexpr uint32_t BATTERY_PRESENT_MV = 2500;
+static constexpr int BATTERY_SAMPLES = 8;
+static std::mutex adcMutex;
+
+/** @return the battery voltage in mV, the mean of a few ADC readings. */
+static uint32_t readBatteryMv() {
+    std::lock_guard<std::mutex> lock(adcMutex);
+    uint32_t sum = 0;
+    for (int i = 0; i < BATTERY_SAMPLES; i++) sum += analogReadMilliVolts(BATTERY_ADC_PIN);
+    return sum * BATTERY_ADC_DIVIDER / BATTERY_SAMPLES;
+}
+#endif
+
 void InitDevices::armPowerKeyWake(bool lightSleep) {
-#if defined(HAS_PMU) && PMU_KEY_WAKES_LIGHT_SLEEP
+#if PMU_KEY_WAKES_LIGHT_SLEEP && (defined(HAS_PMU) || defined(USER_BUTTON_PIN))
+#ifdef HAS_PMU
     if (pmuIrqTaskHandle == nullptr) return;
+    constexpr gpio_num_t KEY_PIN = static_cast<gpio_num_t>(PMU_IRQ);
+#else
+    if (buttonTaskHandle == nullptr) return;
+    constexpr gpio_num_t KEY_PIN = static_cast<gpio_num_t>(USER_BUTTON_PIN);
+#endif
     // Left armed, the source would keep the RTC peripherals powered through a deep sleep and
     // let the key end it.
     if (lightSleep) {
-        gpio_wakeup_enable(static_cast<gpio_num_t>(PMU_IRQ), GPIO_INTR_LOW_LEVEL);
+        gpio_wakeup_enable(KEY_PIN, GPIO_INTR_LOW_LEVEL);
         esp_sleep_enable_gpio_wakeup();
     } else {
         esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
@@ -180,28 +276,44 @@ void InitDevices::armPowerKeyWake(bool lightSleep) {
 }
 
 void InitDevices::checkPowerKey() {
-#ifdef HAS_PMU
+#if defined(HAS_PMU)
     if (pmuIrqTaskHandle) xTaskNotify(pmuIrqTaskHandle, PMU_NOTIFY_CHECK, eSetBits);
+#elif defined(USER_BUTTON_PIN)
+    if (buttonTaskHandle) xTaskNotify(buttonTaskHandle, 1, eSetBits);
 #endif
 }
 
 bool InitDevices::powerKeyPending() {
-#ifdef HAS_PMU
+#if defined(HAS_PMU)
     return pmuIrqTaskHandle != nullptr && digitalRead(PMU_IRQ) == LOW;
+#elif defined(USER_BUTTON_PIN)
+    return buttonTaskHandle != nullptr && digitalRead(USER_BUTTON_PIN) == LOW;
 #else
     return false;
 #endif
 }
 
 void InitDevices::onPowerKeyShortPress(std::function<void()> handler) {
-#ifdef HAS_PMU
+#if defined(HAS_PMU) || defined(USER_BUTTON_PIN)
     powerKeyHandler = std::move(handler);
+#else
+    (void)handler;
 #endif
 }
 
 void InitDevices::init(bool deepSleepWake) {
 #if defined(T_BEAM)
     initTBeam(deepSleepWake);
+#else
+    (void)deepSleepWake;
+    pinMode(LED_PIN, OUTPUT);
+    digitalWrite(LED_PIN, LED_OFF);
+#ifdef HAS_ADC_BATTERY
+    analogSetPinAttenuation(BATTERY_ADC_PIN, ADC_11db);
+#endif
+#ifdef USER_BUTTON_PIN
+    startButtonTask();
+#endif
 #endif
 }
 
@@ -224,6 +336,14 @@ bool InitDevices::readPower(PowerState& out) {
     out.batteryPresent = PMU->isBatteryConnect();
     out.batteryMv = out.batteryPresent ? PMU->getBattVoltage() : 0;
     out.charging = PMU->isCharging();
+    return true;
+#elif defined(HAS_ADC_BATTERY)
+    // The board cannot tell USB power or charging: both stay false.
+    uint32_t batteryMv = readBatteryMv();
+    out.batteryPresent = batteryMv >= BATTERY_PRESENT_MV;
+    out.batteryMv = out.batteryPresent ? batteryMv : 0;
+    out.externalPower = false;
+    out.charging = false;
     return true;
 #else
     return false;
@@ -261,6 +381,13 @@ std::string InitDevices::powerReport() {
                  axp->readRegister(XPOWERS_AXP192_MODE_CHGSTATUS),
                  axp->readRegister(XPOWERS_AXP192_CHARGE1));
     }
+    return text;
+#elif defined(HAS_ADC_BATTERY)
+    uint32_t batteryMv = readBatteryMv();
+    char text[64];
+    snprintf(text, sizeof(text), "pmu=adc battery=%s %umV %u%%",
+             batteryMv >= BATTERY_PRESENT_MV ? "yes" : "no", static_cast<unsigned>(batteryMv),
+             static_cast<unsigned>(batteryPercentFromMv(batteryMv)));
     return text;
 #else
     return "pmu=none";
@@ -307,6 +434,7 @@ std::string InitDevices::identify(uint32_t seconds) {
     return "Blinking for " + std::to_string(seconds) + " s";
 }
 
+#ifdef HAS_PMU
 void InitDevices::initTBeam(bool deepSleepWake) {
     // After reset the pin's pull-down lights the LED; drive it off.
     pinMode(LED_PIN, OUTPUT);
@@ -315,7 +443,6 @@ void InitDevices::initTBeam(bool deepSleepWake) {
 }
 
 bool InitDevices::beginPower(bool deepSleepWake) {
-#ifdef HAS_PMU
     ESP_LOGV(ID_TAG, "beginPower");
 
     if (!PMU) PMU = probePmu<XPowersAXP2101>("AXP2101");
@@ -405,6 +532,6 @@ bool InitDevices::beginPower(bool deepSleepWake) {
     ESP_LOGI(ID_TAG, "PMU rails on (mV):%s", rails.c_str());
 
     PMU->setPowerKeyPressOffTime(XPOWERS_POWEROFF_4S);
-#endif
     return true;
 }
+#endif

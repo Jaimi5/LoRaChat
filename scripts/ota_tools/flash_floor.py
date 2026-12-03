@@ -46,6 +46,10 @@ FLASH_BAUD = "921600"
 INVENTORY_FIELDS = ["time", "mac", "node", "ver", "bl", "key", "ap_ssid", "wifi_qr", "role",
                     "pmu", "checks", "result"]
 CHECKS = ["boot", "bl", "pmu", "key", "mesh", "wifi"]
+# esptool chip name and bootloader offset by the chip id of the image header.
+CHIPS = {0: ("esp32", "0x1000"), 9: ("esp32s3", "0x0")}
+IMAGE_MAGIC = 0xE9
+IMAGE_CHIP_ID_OFFSET = 12
 MESH_POLL_S = 10.0
 CHECK_WINDOW_S = 90
 BLINK_S = 120
@@ -85,12 +89,28 @@ class ReleaseImages:
         return json.loads(info.read_text()).get("bootloader_sha256", "")[:6]
 
 
+def chip_of(bootloader: Path) -> Tuple[str, str]:
+    """@return the esptool chip name and the bootloader offset for the chip the image was built
+    for, read from the chip id of the image header. A missing image counts as an ESP32."""
+    try:
+        header = bootloader.read_bytes()[:IMAGE_CHIP_ID_OFFSET + 2]
+    except OSError:
+        return CHIPS[0]
+    if len(header) < IMAGE_CHIP_ID_OFFSET + 2 or header[0] != IMAGE_MAGIC:
+        raise FloorError(f"{bootloader} is not an ESP image")
+    chip_id = int.from_bytes(header[IMAGE_CHIP_ID_OFFSET:], "little")
+    if chip_id not in CHIPS:
+        raise FloorError(f"{bootloader} is for an unknown chip (id {chip_id})")
+    return CHIPS[chip_id]
+
+
 def esptool_args(port: str, images: ReleaseImages, erase_nvs: bool) -> list:
-    flash = ["0x1000", str(images.bootloader), "0x8000", str(images.partitions)]
+    chip, bootloader_offset = chip_of(images.bootloader)
+    flash = [bootloader_offset, str(images.bootloader), "0x8000", str(images.partitions)]
     if erase_nvs:
         flash += [NVS_OFFSET, str(images.blank_nvs)]
     flash += ["0xe000", str(images.otadata), "0x10000", str(images.firmware)]
-    return ["--chip", "esp32", "--port", port, "--baud", FLASH_BAUD, "--after", "no_reset",
+    return ["--chip", chip, "--port", port, "--baud", FLASH_BAUD, "--after", "no_reset",
             "write_flash"] + flash
 
 

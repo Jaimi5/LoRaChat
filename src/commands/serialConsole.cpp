@@ -36,9 +36,15 @@ void consoleLoop(void*) {
     }
 }
 
+#if ARDUINO_USB_CDC_ON_BOOT
+void onSerialReceive(void*, esp_event_base_t, int32_t, void*) {
+    xTaskNotifyGive(consoleTask);
+}
+#else
 void onSerialReceive() {
     xTaskNotifyGive(consoleTask);
 }
+#endif
 
 }  // namespace
 
@@ -47,5 +53,9 @@ void SerialConsole::begin() {
         ESP_LOGE(SC_TAG, "Serial console task could not be started");
         return;
     }
+#if ARDUINO_USB_CDC_ON_BOOT
+    Serial.onEvent(ARDUINO_HW_CDC_RX_EVENT, onSerialReceive);
+#else
     Serial.onReceive(onSerialReceive);
+#endif
 }

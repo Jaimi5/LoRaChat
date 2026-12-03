@@ -82,6 +82,32 @@ def test_esptool_arguments_flash_everything_and_erase_nvs():
     assert "0x9000" not in kept
 
 
+def image_header(chip_id):
+    return bytes([0xE9, 3, 2, 0x20]) + bytes(8) + chip_id.to_bytes(2, "little") + bytes(10)
+
+
+def test_esptool_arguments_follow_the_chip_of_the_bootloader(tmp_path):
+    (tmp_path / "bootloader.bin").write_bytes(image_header(9))
+    args = ff.esptool_args("COM6", ff.ReleaseImages.from_folder(tmp_path), erase_nvs=False)
+    assert args[:2] == ["--chip", "esp32s3"]
+    flash = args[args.index("write_flash") + 1:]
+    assert flash[:2] == ["0x0", str(tmp_path / "bootloader.bin")]
+
+    (tmp_path / "bootloader.bin").write_bytes(image_header(0))
+    args = ff.esptool_args("COM6", ff.ReleaseImages.from_folder(tmp_path), erase_nvs=False)
+    assert args[:2] == ["--chip", "esp32"] and "0x1000" in args
+
+
+def test_refuses_a_bootloader_that_is_not_an_image_or_of_an_unknown_chip(tmp_path):
+    images = ff.ReleaseImages.from_folder(tmp_path)
+    (tmp_path / "bootloader.bin").write_bytes(b"\x00" * 32)
+    with pytest.raises(ff.FloorError):
+        ff.esptool_args("COM6", images, erase_nvs=False)
+    (tmp_path / "bootloader.bin").write_bytes(image_header(5))
+    with pytest.raises(ff.FloorError):
+        ff.esptool_args("COM6", images, erase_nvs=False)
+
+
 def test_parses_mac_from_esptool_output():
     output = "Chip is ESP32-D0WDQ6-V3 (revision v3.1)\nMAC: 34:98:7a:6d:76:80\nUploading stub..."
     assert ff.parse_mac(output) == "34:98:7a:6d:76:80"

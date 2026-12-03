@@ -49,6 +49,11 @@
 
 static const char* TAG = "Main";
 
+#if ARDUINO_USB_CDC_ON_BOOT
+// Bytes of serial output kept while the host is slow to read them. Output over it is dropped.
+static constexpr size_t USB_SERIAL_TX_BUFFER = 4096;
+#endif
+
 #pragma region Display
 DisplayService& displayService = DisplayService::getInstance();
 void initDisplay(bool gateway) {
@@ -167,7 +172,16 @@ void setup() {
     LoRaMeshService::releaseDeepSleepPadHold();
 
     // Initialize Serial Monitor
+#if ARDUINO_USB_CDC_ON_BOOT
+    // The USB serial port of the chip. A write must not wait when no host reads the port, and
+    // the log lines are sent to it as well.
+    Serial.setTxBufferSize(USB_SERIAL_TX_BUFFER);
+    Serial.setTxTimeoutMs(0);
+#endif
     Serial.begin(115200);
+#if ARDUINO_USB_CDC_ON_BOOT
+    Serial.setDebugOutput(true);
+#endif
 
     // INFO level: each log line blocks on the UART (about 7 ms at 115200 baud).
     esp_log_level_set("*", ESP_LOG_INFO);

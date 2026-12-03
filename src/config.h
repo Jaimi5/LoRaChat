@@ -3,8 +3,10 @@
 // Board pins. The board is selected in platformio.ini.
 #if defined(T_BEAM)
 #include "boards/tbeam.h"
+#elif defined(T3S3)
+#include "boards/t3s3.h"
 #else
-#error "Unsupported board: define T_BEAM"
+#error "Unsupported board: define T_BEAM or T3S3"
 #endif
 
 // Features
@@ -67,10 +69,10 @@
 // Time the display stays on after boot or after a short press of the power button
 #define DISPLAY_AWAKE_MS 60000
 
-// 1 makes the power key (PMU interrupt, GPIO35) end a light sleep, so a press lights the display
-// at once. It needs a LoRaMesher that accounts for the time really slept when a light sleep ends
-// early (fix/light-sleep-early-wake, cbabcda). With 0 a press made during a light sleep is
-// served when the sleep run ends.
+// 1 makes the power key (PMU interrupt on the T-Beam, BOOT button on the T3-S3) end a light
+// sleep, so a press lights the display at once. It needs a LoRaMesher that accounts for the time
+// really slept when a light sleep ends early (fix/light-sleep-early-wake, cbabcda). With 0 a press
+// made during a light sleep is served when the sleep run ends.
 #define PMU_KEY_WAKES_LIGHT_SLEEP 1
 
 // Monitor: routing table report to MQTT
