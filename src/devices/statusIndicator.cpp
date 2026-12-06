@@ -16,11 +16,6 @@ static constexpr uint32_t LED_STEP_MS = 50;
 
 void StatusIndicator::begin(bool gateway) {
     gateway_ = gateway;
-#ifdef LED_PIN_LOCKED
-    // The board cannot change its LED pin (see the board header): no task, so show() does nothing.
-    ESP_LOGI(LED_TAG, "The LED pin of this board is locked: no status LED");
-    return;
-#endif
     if (xTaskCreate(ledTask, "StatusLed", 4096, this, 1, &taskHandle_) != pdPASS) {
         taskHandle_ = nullptr;
         ESP_LOGE(LED_TAG, "Status LED task creation failed");

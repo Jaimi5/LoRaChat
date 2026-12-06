@@ -22,8 +22,7 @@ public:
     }
 
     /**
-     * @brief Starts the LED task. The LED stays dark until show(). On a board with
-     *        LED_PIN_LOCKED it starts nothing: show() does nothing and isAwake() stays false.
+     * @brief Starts the LED task. The LED stays dark until show().
      * @param gateway the node is a gateway.
      */
     void begin(bool gateway);

@@ -51,7 +51,7 @@ The OLED shows one status screen for 60 s after boot (`DISPLAY_AWAKE_MS` in `src
 
 A node without a working display answers the display commands with "The node has no working display" and never stays awake for the display. It shows the link with the user LED for 60 s after boot and after a button press (`STATUS_LED_AWAKE_MS`). The pattern repeats every 3 s: three short flashes for a good link, two for a fair one, one for a poor one and one long flash without a link.
 
-The T3-S3 is built without `HAS_DISPLAY`: its nodes work inside closed boxes, so the firmware switches the panel off at boot. It has no status LED either. On the units tested the radio resets every time the LED pin goes from high to low, so the firmware keeps that pin low (`LED_PIN_LOCKED` in `src/boards/t3s3.h`) and `/identify` is refused. The state of such a node is read on the serial console or from its monitoring reports.
+The T3-S3 is built without `HAS_DISPLAY`: its nodes work inside closed boxes, so the firmware switches the panel off at boot. Its user LED shows the link as described above. The firmware also drives GPIO35 high from boot (`RADIO_POWER_PIN` in `src/boards/t3s3.h`): the pin enables the radio's regulator, and left as an input the radio lost power for an instant on every LED change.
 
 After a power-on the logo comes first, for one second. The screen is redrawn once per second at most, and only when its content changed.
 

@@ -22,12 +22,14 @@
 // The radio's oscillator is a TCXO supplied from DIO3 at this voltage.
 #define LORA_TCXO_VOLTAGE 1.8F
 
-// User LED, lit when the pin is high. On the units tested (2026-12-06) the SX1262 resets and
-// loses its configuration every time this pin goes from high to low while the radio is awake,
-// with a fast or a slow edge. LED_PIN_LOCKED keeps the pin low from boot: no status LED and no
-// identify blink on this board.
+// Enable input of the radio's own 3.3 V regulator (U9 in the LilyGO schematic, through R22). The
+// firmware drives it high from boot. Left as an input, the radio loses power for an instant when
+// a nearby pin changes (seen with the LED pin on 2026-12-06): the SX1262 restarts in its reset
+// state and the node neither sends nor receives until the next boot.
+#define RADIO_POWER_PIN 35
+
+// User LED, lit when the pin is high
 #define LED_PIN 37
-#define LED_PIN_LOCKED
 #define LED_ON HIGH
 #define LED_OFF LOW
 

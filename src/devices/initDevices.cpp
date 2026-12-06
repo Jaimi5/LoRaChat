@@ -302,6 +302,11 @@ void InitDevices::onPowerKeyShortPress(std::function<void()> handler) {
 }
 
 void InitDevices::init(bool deepSleepWake) {
+#ifdef RADIO_POWER_PIN
+    // The level is set first, so the pin never drives low and the radio keeps its supply.
+    gpio_set_level(static_cast<gpio_num_t>(RADIO_POWER_PIN), 1);
+    gpio_set_direction(static_cast<gpio_num_t>(RADIO_POWER_PIN), GPIO_MODE_OUTPUT);
+#endif
 #if defined(T_BEAM)
     initTBeam(deepSleepWake);
 #else
@@ -428,10 +433,6 @@ bool InitDevices::identifying() {
 }
 
 std::string InitDevices::identify(uint32_t seconds) {
-#ifdef LED_PIN_LOCKED
-    (void)seconds;
-    return "The LED pin of this board is locked: it cannot blink";
-#endif
     identifyUntilUs = esp_timer_get_time() + static_cast<int64_t>(seconds) * 1000000;
     if (identifyTaskHandle == nullptr &&
         xTaskCreate(identifyTask, "Identify", 2048, nullptr, 1, &identifyTaskHandle) != pdPASS) {
