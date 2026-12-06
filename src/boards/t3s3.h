@@ -5,7 +5,9 @@
 #define I2C_SDA 18
 #define I2C_SCL 17
 
-// OLED display (SSD1306), on the I2C bus
+// OLED display (SSD1306), on the I2C bus. These boards work inside closed boxes, where nobody
+// reads it: HAS_DISPLAY is left undefined, the panel is switched off at boot and the user LED
+// shows the status in its place. Define HAS_DISPLAY for a board with a visible display.
 #define DISPLAY_RST -1
 
 // LoRa radio (SX1262). LoRaMesher takes DIO1 as the interrupt pin and BUSY as the second pin.
@@ -20,8 +22,12 @@
 // The radio's oscillator is a TCXO supplied from DIO3 at this voltage.
 #define LORA_TCXO_VOLTAGE 1.8F
 
-// User LED, lit when the pin is high
+// User LED, lit when the pin is high. On the units tested (2026-12-06) the SX1262 resets and
+// loses its configuration every time this pin goes from high to low while the radio is awake,
+// with a fast or a slow edge. LED_PIN_LOCKED keeps the pin low from boot: no status LED and no
+// identify blink on this board.
 #define LED_PIN 37
+#define LED_PIN_LOCKED
 #define LED_ON HIGH
 #define LED_OFF LOW
 

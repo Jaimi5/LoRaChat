@@ -39,13 +39,18 @@ public:
     }
 
     /**
-     * @brief Starts the panel and its task. The panel stays on for DISPLAY_AWAKE_MS.
+     * @brief Starts the panel and its task. The panel stays on for DISPLAY_AWAKE_MS. A board
+     *        without HAS_DISPLAY, or without a panel on the I2C bus, runs without the display:
+     *        its commands answer DISPLAY_ERR_NO_DISPLAY and isAwake() stays false.
      * @param gateway the node is a gateway: the screen shows WiFi and MQTT.
      */
     void init(bool gateway);
 
     /** Turns the display on for DISPLAY_AWAKE_MS and shows the status screen. */
     void wake();
+
+    /** @return true once the panel works. False on a board without a display. */
+    bool isReady() const { return ready_; }
 
     /** @return true while the display is on. */
     bool isAwake() const { return ready_ && esp_timer_get_time() < sleepAtUs_; }

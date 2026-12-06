@@ -423,7 +423,15 @@ static void identifyTask(void*) {
     }
 }
 
+bool InitDevices::identifying() {
+    return esp_timer_get_time() < identifyUntilUs;
+}
+
 std::string InitDevices::identify(uint32_t seconds) {
+#ifdef LED_PIN_LOCKED
+    (void)seconds;
+    return "The LED pin of this board is locked: it cannot blink";
+#endif
     identifyUntilUs = esp_timer_get_time() + static_cast<int64_t>(seconds) * 1000000;
     if (identifyTaskHandle == nullptr &&
         xTaskCreate(identifyTask, "Identify", 2048, nullptr, 1, &identifyTaskHandle) != pdPASS) {

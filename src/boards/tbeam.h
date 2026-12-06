@@ -6,6 +6,7 @@
 #define I2C_SCL SCL
 
 // OLED display (SSD1306), on the shared I2C bus
+#define HAS_DISPLAY
 #define DISPLAY_RST -1
 
 // LoRa radio (SX1276)

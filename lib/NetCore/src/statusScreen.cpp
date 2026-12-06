@@ -119,20 +119,6 @@ void formatLastHeard(char* out, size_t size, const StatusSnapshot& s) {
     }
 }
 
-/** @return the verdict of the link to the next hop, or of the best neighbour without one. */
-Verdict linkVerdict(const StatusSnapshot& s) {
-    if (s.hasRoute && s.nextHopSnrKnown) return verdictFromSnr(true, s.nextHopSnrDb);
-    bool known = false;
-    float best = 0.0F;
-    for (size_t i = 0; i < s.neighbourCount && i < SCREEN_NEIGHBOURS; i++) {
-        const StatusNeighbour& neighbour = s.neighbours[i];
-        if (!neighbour.signalKnown || (known && neighbour.snrDb <= best)) continue;
-        known = true;
-        best = neighbour.snrDb;
-    }
-    return verdictFromSnr(known, best);
-}
-
 ScreenIcon iconFor(const StatusSnapshot& s) {
     if (isFault(s.meshState)) return ScreenIcon::FAULT;
     if (s.installSeconds > 0) return ScreenIcon::INSTALL;
@@ -338,6 +324,21 @@ void statusNoteHeard(StatusSnapshot& snapshot, uint32_t ageSeconds) {
     if (snapshot.everHeard && snapshot.lastHeardSeconds <= ageSeconds) return;
     snapshot.everHeard = true;
     snapshot.lastHeardSeconds = ageSeconds;
+}
+
+Verdict linkVerdict(const StatusSnapshot& snapshot) {
+    if (snapshot.hasRoute && snapshot.nextHopSnrKnown) {
+        return verdictFromSnr(true, snapshot.nextHopSnrDb);
+    }
+    bool known = false;
+    float best = 0.0F;
+    for (size_t i = 0; i < snapshot.neighbourCount && i < SCREEN_NEIGHBOURS; i++) {
+        const StatusNeighbour& neighbour = snapshot.neighbours[i];
+        if (!neighbour.signalKnown || (known && neighbour.snrDb <= best)) continue;
+        known = true;
+        best = neighbour.snrDb;
+    }
+    return verdictFromSnr(known, best);
 }
 
 void formatAge(char* out, uint32_t seconds, uint32_t maxDays) {

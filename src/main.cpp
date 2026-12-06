@@ -22,6 +22,7 @@
 
 // Devices
 #include "devices/initDevices.h"
+#include "devices/statusIndicator.h"
 #include "sensor/bme280.h"
 
 // OTA boot guard
@@ -58,6 +59,15 @@ static constexpr size_t USB_SERIAL_TX_BUFFER = 4096;
 DisplayService& displayService = DisplayService::getInstance();
 void initDisplay(bool gateway) {
     displayService.init(gateway);
+}
+
+/** Shows the node status on the display, or with the user LED on a node without one. */
+void showStatus() {
+    if (displayService.isReady()) {
+        displayService.wake();
+    } else {
+        StatusIndicator::getInstance().show();
+    }
 }
 #pragma endregion
 
@@ -198,9 +208,7 @@ void setup() {
     initWire();
 
     // Initialize Devices
-#ifdef DISPLAY_ENABLED
-    InitDevices::onPowerKeyShortPress([] { displayService.wake(); });
-#endif
+    InitDevices::onPowerKeyShortPress(showStatus);
     InitDevices::init(deepSleepWake);
     bootGuard.reportCheck(SelfTestCheck::PMU, InitDevices::pmuResponds());
 
@@ -224,6 +232,10 @@ void setup() {
     ESP_LOGV(TAG, "Heap after initDisplay: %d", ESP.getFreeHeap());
 #endif
 
+    // Without a working display the LED shows the status, as the screen does after a boot.
+    StatusIndicator::getInstance().begin(gateway);
+    if (!deepSleepWake && !displayService.isReady()) StatusIndicator::getInstance().show();
+
     // The sensor rail has been on since InitDevices::init(), longer than the chip's start-up.
     Bme280Sensor::getInstance().begin();
 
@@ -233,9 +245,8 @@ void setup() {
         blockers.gateway = gateway;
         blockers.pendingVerify = bootGuard.isPendingVerify();
         blockers.maintenanceWindow = MaintenanceWifi::getInstance().isBusy();
-#ifdef DISPLAY_ENABLED
-        blockers.displayAwake = displayService.isAwake();
-#endif
+        blockers.displayAwake =
+            displayService.isAwake() || StatusIndicator::getInstance().isAwake();
         blockers.pmuIrqLow = InitDevices::powerKeyPending();
         blockers.restartPending = DeferredRestart::getInstance().isPending();
 #ifdef MQTT_MON_ENABLED

@@ -47,7 +47,13 @@ The 3.3 V pin stays powered in light sleep and in deep sleep, since the power ch
 
 ### Display and power button
 
-The OLED shows one status screen for 60 s after boot (`DISPLAY_AWAKE_MS` in `src/config.h`) and then sleeps. After a power-on the logo comes first, for one second. The screen is redrawn once per second at most, and only when its content changed.
+The OLED shows one status screen for 60 s after boot (`DISPLAY_AWAKE_MS` in `src/config.h`) and then sleeps. A board header declares the display with `HAS_DISPLAY`. The T-Beam has it. The node looks for the panel on the I2C bus at boot and, without an answer, logs `No display at I2C address 0x3C` and runs without it.
+
+A node without a working display answers the display commands with "The node has no working display" and never stays awake for the display. It shows the link with the user LED for 60 s after boot and after a button press (`STATUS_LED_AWAKE_MS`). The pattern repeats every 3 s: three short flashes for a good link, two for a fair one, one for a poor one and one long flash without a link.
+
+The T3-S3 is built without `HAS_DISPLAY`: its nodes work inside closed boxes, so the firmware switches the panel off at boot. It has no status LED either. On the units tested the radio resets every time the LED pin goes from high to low, so the firmware keeps that pin low (`LED_PIN_LOCKED` in `src/boards/t3s3.h`) and `/identify` is refused. The state of such a node is read on the serial console or from its monitoring reports.
+
+After a power-on the logo comes first, for one second. The screen is redrawn once per second at most, and only when its content changed.
 
 The power button (PWR):
 
@@ -108,7 +114,7 @@ The project uses [PlatformIO](https://platformio.org/) with the Arduino framewor
 |---|---|
 | `tbeam` | Release image for both T-Beam revisions |
 | `tbeam-debug` | Same image with verbose logs, heap poisoning and heap tracing |
-| `t3s3` | Release image for the LilyGO T3-S3 V1.2 (ESP32-S3, SX1262). Not yet tested on hardware |
+| `t3s3` | Release image for the LilyGO T3-S3 V1.2 (ESP32-S3, SX1262). Checked on one board with a T-Beam as the other node: boot, battery reading, WiFi, serial console, the radio link in both directions as gateway and as sensor, and the mesh kept in light sleep. OTA and deep sleep were not |
 | `t3s3-debug` | Same image with verbose logs, heap poisoning and heap tracing |
 | `native` | Unit tests of the pure logic in `lib/` (GoogleTest) |
 

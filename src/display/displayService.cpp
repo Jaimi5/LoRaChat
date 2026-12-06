@@ -2,7 +2,6 @@
 #include "images.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstring>
 
 #include "batteryLevel.h"
@@ -15,9 +14,8 @@
 #include "loramesh/loraMeshService.h"
 #include "message/messageManager.h"
 #include "monitor/monService.h"
-#include "mqtt/mqttService.h"
+#include "node/nodeStatus.h"
 #include "sensor/bme280.h"
-#include "wifi/wifiServerService.h"
 
 static const char* DISPLAY_TAG = "DisplayService";
 static constexpr int64_t US_PER_MS = 1000;
@@ -39,16 +37,58 @@ static constexpr int FIRST_ROW_Y = 3 * ROW_HEIGHT;
 static constexpr int LOGO_LEVEL_Y = ROW_HEIGHT;
 static constexpr int LOGO_Y = 2 * ROW_HEIGHT;
 static const char* const COMMAND_NAMES[] = {"On", "Off", "Blink", "Clear", "Text", "Logo"};
+/** Times the panel is looked for on the I2C bus, and the wait between two tries. */
+static constexpr int PANEL_PROBE_TRIES = 3;
+static constexpr uint32_t PANEL_PROBE_WAIT_MS = 10;
+
+/** @return true when a device acknowledges the I2C address of the panel. */
+static bool panelAnswers() {
+    for (int i = 0; i < PANEL_PROBE_TRIES; i++) {
+        if (i > 0) delay(PANEL_PROBE_WAIT_MS);
+        std::lock_guard<std::mutex> lock(InitDevices::i2cMutex());
+        Wire.beginTransmission(DISPLAY_ADDRESS);
+        if (Wire.endTransmission() == 0) return true;
+    }
+    return false;
+}
+
+#ifndef HAS_DISPLAY
+/** Puts the panel into its sleep mode with one command, without starting the display driver. */
+static void switchPanelOff() {
+    static constexpr uint8_t COMMAND_STREAM = 0x00;
+    std::lock_guard<std::mutex> lock(InitDevices::i2cMutex());
+    Wire.beginTransmission(DISPLAY_ADDRESS);
+    Wire.write(COMMAND_STREAM);
+    Wire.write(SSD1306_DISPLAYOFF);
+    Wire.endTransmission();
+}
+#endif
 
 void DisplayService::init(bool gateway) {
     ESP_LOGV(DISPLAY_TAG, "Initializing Display Service");
 
+#ifndef HAS_DISPLAY
+    (void)gateway;
+    if (panelAnswers()) {
+        switchPanelOff();
+        ESP_LOGI(DISPLAY_TAG, "The board works without a display: panel at 0x%02X switched off",
+                 DISPLAY_ADDRESS);
+    }
+#else
 #if DISPLAY_RST >= 0
     pinMode(DISPLAY_RST, OUTPUT);
     digitalWrite(DISPLAY_RST, LOW);
     delay(20);
     digitalWrite(DISPLAY_RST, HIGH);
 #endif
+
+    // The library does not notice a missing panel: it would draw to nobody and the node would
+    // stay awake for a display that is not there.
+    if (!panelAnswers()) {
+        ESP_LOGW(DISPLAY_TAG, "No display at I2C address 0x%02X: the node runs without one",
+                 DISPLAY_ADDRESS);
+        return;
+    }
 
     // SSD1306_SWITCHCAPVCC = generate display voltage from 3.3V internally
     if (!display_.begin(SSD1306_SWITCHCAPVCC, DISPLAY_ADDRESS, false, false)) {
@@ -72,6 +112,7 @@ void DisplayService::init(bool gateway) {
         return;
     }
     ready_ = true;
+#endif
 }
 
 void DisplayService::wake() {
@@ -327,10 +368,9 @@ void DisplayService::refreshStatus() {
 }
 
 void DisplayService::fillSnapshot(StatusSnapshot& snapshot) {
-    LoRaMeshService& mesh = LoRaMeshService::getInstance();
     int64_t nowUs = esp_timer_get_time();
 
-    snapshot.gateway = gateway_;
+    fillNodeStatus(snapshot, gateway_);
     snapshot.address = address_;
     memcpy(snapshot.version, version_, sizeof(snapshot.version));
     snapshot.uptimeSeconds = static_cast<uint32_t>(nowUs / US_PER_S);
@@ -341,47 +381,11 @@ void DisplayService::fillSnapshot(StatusSnapshot& snapshot) {
     snapshot.externalPower = power_.externalPower;
     snapshot.batteryMv = power_.batteryMv;
 
-    MeshStatus status = mesh.getMeshStatus();
-    if (status.state != observedState_) {
-        observedState_ = status.state;
+    if (snapshot.meshState != observedState_) {
+        observedState_ = snapshot.meshState;
         stateSinceUs_ = nowUs;
     }
-    snapshot.meshState = status.state;
     snapshot.stateSeconds = static_cast<uint32_t>((nowUs - stateSinceUs_) / US_PER_S);
-    snapshot.syncKnown = status.synchronized;
-    snapshot.connectedNodes = status.connectedNodes;
-
-    std::vector<loramesher::RouteEntry> routes = mesh.getRoutingTableEntries();
-    uint32_t heardAgeMs = 0;
-    if (mesh.getLastHeardAgeMs(routes, heardAgeMs)) statusNoteHeard(snapshot, heardAgeMs / 1000);
-
-    snapshot.hasRoute = !gateway_ && mesh.getGatewayRoute(snapshot.nextHop, snapshot.gatewayHops);
-    for (const auto& route : routes) {
-        // The mesh keeps signal readings of direct neighbours only.
-        if (!route.is_valid || route.destination != route.next_hop) continue;
-        StatusNeighbour neighbour;
-        neighbour.address = route.destination;
-        neighbour.signalKnown = route.last_rssi != 0.0F;
-        neighbour.rssiDbm = static_cast<int16_t>(lroundf(route.last_rssi));
-        neighbour.snrDb = route.last_snr;
-        neighbour.ageSeconds = route.last_seen_ms / 1000;
-        statusAddNeighbour(snapshot, neighbour);
-        if (snapshot.hasRoute && route.destination == snapshot.nextHop) {
-            snapshot.nextHopSnrKnown = neighbour.signalKnown;
-            snapshot.nextHopSnrDb = neighbour.snrDb;
-        }
-    }
-
-    if (gateway_) {
-#ifdef WIFI_ENABLED
-        int8_t rssi = 0;
-        snapshot.wifiConnected = WiFiServerService::getInstance().getRssi(rssi);
-        snapshot.wifiRssiDbm = rssi;
-#endif
-#ifdef MQTT_ENABLED
-        snapshot.mqttConnected = MqttService::getInstance().isDeviceConnected();
-#endif
-    }
 
     Bme280Reading reading;
     uint32_t readingAgeS = 0;

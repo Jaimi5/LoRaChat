@@ -82,6 +82,9 @@ public:
      */
     static std::string identify(uint32_t seconds);
 
+    /** @return true while identify() blinks the user LED. */
+    static bool identifying();
+
 private:
     // T-Beam only.
     static void initTBeam(bool deepSleepWake);

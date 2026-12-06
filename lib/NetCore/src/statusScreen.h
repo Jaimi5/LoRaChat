@@ -3,6 +3,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "linkQuality.h"
+
 /** Mesh protocol state, in the order of the LoRaMesher ProtocolState enum. */
 enum class MeshState : uint8_t {
     INITIALIZING,
@@ -126,6 +128,12 @@ void statusAddNeighbour(StatusSnapshot& snapshot, const StatusNeighbour& neighbo
 
 /** Records that the node heard the mesh @p ageSeconds ago. The smallest age is kept. */
 void statusNoteHeard(StatusSnapshot& snapshot, uint32_t ageSeconds);
+
+/**
+ * @return the verdict of the link to the next hop toward the gateway, or of the direct
+ *         neighbour with the best SNR when the node has no route.
+ */
+Verdict linkVerdict(const StatusSnapshot& snapshot);
 
 /**
  * @brief Writes @p seconds as a number and one unit letter: 59s, 4m, 2h, 9d.

@@ -68,6 +68,9 @@
 #define DISPLAY_ADDRESS 0x3C
 // Time the display stays on after boot or after a short press of the power button
 #define DISPLAY_AWAKE_MS 60000
+// A node without a display shows its status with the user LED for this long, after boot and
+// after a short press of the power button
+#define STATUS_LED_AWAKE_MS 60000
 
 // 1 makes the power key (PMU interrupt on the T-Beam, BOOT button on the T3-S3) end a light
 // sleep, so a press lights the display at once. It needs a LoRaMesher that accounts for the time
