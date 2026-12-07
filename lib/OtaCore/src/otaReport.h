@@ -19,6 +19,11 @@ enum class ReportEvent : uint8_t {
     ROLLBACK,
     /** A download or install failed; the running image stays. */
     FAILED,
+    /**
+     * The node says what it is doing in a window, for the live view of an update: it joined the
+     * network, or how much of the image it has downloaded. The server keeps only the newest one.
+     */
+    PROGRESS,
 };
 
 /** @return the schema name of @p event. */
@@ -31,6 +36,37 @@ const char* reportEventName(ReportEvent event);
  * the same image is a new verdict.
  */
 std::vector<uint8_t> verdictId(const OtaRecord& record);
+
+/**
+ * @brief Decides when a download reports its progress: at every STEP_PERCENT of the image, and
+ *        never more often than MIN_GAP_MS, so the reports cost little time and stay far below
+ *        the server's rate limit.
+ */
+class DownloadProgress {
+public:
+    static constexpr uint8_t STEP_PERCENT = 10;
+    static constexpr uint32_t MIN_GAP_MS = 1500;
+
+    /** @param totalBytes size of the image. */
+    explicit DownloadProgress(uint32_t totalBytes) : total_(totalBytes) {}
+
+    /** Starts again from byte 0, for a new attempt. The next report is due at once. */
+    void restart();
+
+    /**
+     * @brief Notes that @p bytes of the image have arrived at @p nowMs.
+     * @param percent set to the share downloaded, 0 to 100, when a report is due.
+     * @return true if a report is due now.
+     */
+    bool due(uint32_t bytes, uint32_t nowMs, uint8_t& percent);
+
+private:
+    uint32_t total_;
+    /** Share the next report is due at. */
+    uint8_t next_ = 0;
+    bool reported_ = false;
+    uint32_t lastMs_ = 0;
+};
 
 /**
  * @brief Writes the JSON body of a node report for POST /report (server schema v1).

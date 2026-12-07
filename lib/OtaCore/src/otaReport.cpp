@@ -22,8 +22,30 @@ const char* reportEventName(ReportEvent event) {
             return "rollback";
         case ReportEvent::FAILED:
             return "failed";
+        case ReportEvent::PROGRESS:
+            return "progress";
     }
     return "failed";
+}
+
+constexpr uint8_t DownloadProgress::STEP_PERCENT;
+constexpr uint32_t DownloadProgress::MIN_GAP_MS;
+
+void DownloadProgress::restart() {
+    next_ = 0;
+    reported_ = false;
+}
+
+bool DownloadProgress::due(uint32_t bytes, uint32_t nowMs, uint8_t& percent) {
+    uint64_t share = total_ == 0 ? 0 : static_cast<uint64_t>(bytes) * 100 / total_;
+    uint8_t now = static_cast<uint8_t>(share > 100 ? 100 : share);
+    if (now < next_) return false;
+    if (reported_ && nowMs - lastMs_ < MIN_GAP_MS) return false;
+    percent = now;
+    reported_ = true;
+    lastMs_ = nowMs;
+    next_ = static_cast<uint8_t>(now - now % STEP_PERCENT + STEP_PERCENT);
+    return true;
 }
 
 ReportBuilder::ReportBuilder() : json_("{\"v\":1") {}

@@ -24,6 +24,7 @@ static const char* NVS_NAMESPACE = "lmota";
 static const char* NVS_KEY_REPORTED = "rptd";
 static const char* TAG_HEADER = "X-LM-Tag";
 static constexpr int HTTP_TIMEOUT_MS = 5000;
+static constexpr int PROGRESS_TIMEOUT_MS = 2000;
 static constexpr uint32_t CONNECT_POLL_MS = 5000;
 static constexpr int CONNECT_POLLS = 360;
 // HTTP client and HMAC.
@@ -55,6 +56,8 @@ bool OtaReporter::send(ReportEvent event, const ReportDetails& details) {
         .addText("bl", OtaBootGuard::bootloaderHash())
         .addText("event", reportEventName(event));
     if (guard.reportEpoch() != 0) report.addNumber("ep", guard.reportEpoch());
+    if (!details.stage.empty()) report.addText("stage", details.stage);
+    if (details.percent >= 0) report.addNumber("pct", details.percent);
     if (!details.lastInvalid.empty()) report.addText("last_invalid", details.lastInvalid);
     if (details.status >= 0) report.addNumber("status", details.status);
     if (details.decision >= 0) report.addNumber("decision", details.decision);
@@ -64,6 +67,8 @@ bool OtaReporter::send(ReportEvent event, const ReportDetails& details) {
     if (esp_wifi_sta_get_ap_info(&ap) == ESP_OK) report.addNumber("rssi", ap.rssi);
     if (details.download) {
         report.addNumber("dl_ms", details.downloadMs).addNumber("bytes", details.bytes);
+    } else if (details.percent >= 0) {
+        report.addNumber("bytes", details.bytes);
     }
     report.addNumber("heap_free", esp_get_free_heap_size())
         .addNumber("heap_min", esp_get_minimum_free_heap_size());
@@ -78,9 +83,18 @@ bool OtaReporter::send(ReportEvent event, const ReportDetails& details) {
         ESP_LOGE(OR_TAG, "Report %s could not be built", reportEventName(event));
         return false;
     }
-    int status = post(body);
+    int status =
+        post(body, event == ReportEvent::PROGRESS ? PROGRESS_TIMEOUT_MS : HTTP_TIMEOUT_MS);
     ESP_LOGI(OR_TAG, "Report %s: HTTP %d", reportEventName(event), status);
     return status >= 200 && status < 300;
+}
+
+bool OtaReporter::sendProgress(const char* stage, int percent, uint32_t bytes) {
+    ReportDetails details;
+    details.stage = stage;
+    details.percent = percent;
+    details.bytes = bytes;
+    return send(ReportEvent::PROGRESS, details);
 }
 
 void OtaReporter::sendPendingVerdict() {
@@ -135,7 +149,7 @@ void OtaReporter::sendVerdictWhenConnected() {
     }
 }
 
-int OtaReporter::post(const std::string& body) {
+int OtaReporter::post(const std::string& body, int timeoutMs) {
     DeploymentKey key;
     if (!OtaService::getInstance().deploymentKey(key)) {
         ESP_LOGW(OR_TAG, "No deployment key, report not sent");
@@ -147,7 +161,7 @@ int OtaReporter::post(const std::string& body) {
     esp_http_client_config_t config = {};
     config.url = url.c_str();
     config.method = HTTP_METHOD_POST;
-    config.timeout_ms = HTTP_TIMEOUT_MS;
+    config.timeout_ms = timeoutMs;
     esp_http_client_handle_t client = esp_http_client_init(&config);
     if (client == nullptr) return -1;
     esp_http_client_set_header(client, "Content-Type", "application/json");
