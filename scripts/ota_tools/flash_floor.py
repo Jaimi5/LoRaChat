@@ -104,13 +104,20 @@ def chip_of(bootloader: Path) -> Tuple[str, str]:
     return CHIPS[chip_id]
 
 
+def esptool_resets(images: ReleaseImages) -> bool:
+    """@return true for the ESP32-S3, whose console is the chip's own USB port: an RTS pulse on
+    that port leaves the chip in download mode after a flash, so esptool resets it."""
+    return chip_of(images.bootloader)[0] == "esp32s3"
+
+
 def esptool_args(port: str, images: ReleaseImages, erase_nvs: bool) -> list:
     chip, bootloader_offset = chip_of(images.bootloader)
     flash = [bootloader_offset, str(images.bootloader), "0x8000", str(images.partitions)]
     if erase_nvs:
         flash += [NVS_OFFSET, str(images.blank_nvs)]
     flash += ["0xe000", str(images.otadata), "0x10000", str(images.firmware)]
-    return ["--chip", chip, "--port", port, "--baud", FLASH_BAUD, "--after", "no_reset",
+    after = "hard_reset" if esptool_resets(images) else "no_reset"
+    return ["--chip", chip, "--port", port, "--baud", FLASH_BAUD, "--after", after,
             "write_flash"] + flash
 
 
@@ -160,8 +167,9 @@ def read_until(port, pattern: str, deadline: float) -> Optional[str]:
             return line
 
 
-def wait_for_boot(port, timeout: float = 30.0) -> Dict[str, str]:
-    port.reset()
+def wait_for_boot(port, timeout: float = 30.0, reset: bool = True) -> Dict[str, str]:
+    if reset:
+        port.reset()
     return wait_for_restart(port, timeout, "the node did not print its BOOT line")
 
 
@@ -325,7 +333,7 @@ def run_board(port_name: str, args, images: ReleaseImages, key: bytes,
 
     port = SerialPort(port_name)
     try:
-        boot = wait_for_boot(port)
+        boot = wait_for_boot(port, reset=not esptool_resets(images))
         say(f"{port_name}: BOOT part={boot.get('part')} state={boot.get('state')}")
         # Give the node time to start its services and the serial console.
         time.sleep(3)
