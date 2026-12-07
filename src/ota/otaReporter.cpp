@@ -83,8 +83,7 @@ bool OtaReporter::send(ReportEvent event, const ReportDetails& details) {
         ESP_LOGE(OR_TAG, "Report %s could not be built", reportEventName(event));
         return false;
     }
-    int status =
-        post(body, event == ReportEvent::PROGRESS ? PROGRESS_TIMEOUT_MS : HTTP_TIMEOUT_MS);
+    int status = post(body, event == ReportEvent::PROGRESS ? PROGRESS_TIMEOUT_MS : HTTP_TIMEOUT_MS);
     ESP_LOGI(OR_TAG, "Report %s: HTTP %d", reportEventName(event), status);
     return status >= 200 && status < 300;
 }
