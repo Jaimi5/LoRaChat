@@ -20,6 +20,7 @@ import os
 import re
 import shutil
 import struct
+import subprocess
 import sys
 from pathlib import Path
 from typing import Dict, Optional, Tuple
@@ -108,6 +109,15 @@ def app_slot_size(partitions_csv: Path) -> int:
     raise ReleaseError(f"no app partition in {partitions_csv}")
 
 
+def head_commit(project_dir: Path) -> str:
+    """@return the commit the project is on, or "" outside git."""
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=project_dir, capture_output=True,
+                              text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return ""
+
+
 def expected_version(project_dir: Path) -> str:
     return os.environ.get("FW_VERSION") or (project_dir / "version.txt").read_text().strip()
 
@@ -161,6 +171,7 @@ def collect(env: str, build_dir: Path, out_root: Path, project_dir: Path, tag: O
     """Checks the build and copies it to out_root/<env>/<version>[-<tag>]. @return that dir."""
     info = check_build(build_dir, project_dir, allow_dirty)
     info["env"] = env
+    info["commit"] = head_commit(project_dir)
     name = info["version"] + (f"-{tag}" if tag else "")
     out_dir = out_root / env / name
     if out_dir.exists():

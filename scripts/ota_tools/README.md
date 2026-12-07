@@ -26,10 +26,13 @@ python3 -m pytest scripts/ota_tools/tests test/host # tests of these tools
 
 ## Versions
 
-`version.txt` holds the version as `MAJOR.MINOR.PATCH`, each part 0-255. `version_hook.py` runs before every `tbeam` build and writes it into the image (`esp_app_desc_t.version`) with git metadata:
+`version.txt` holds the version as `MAJOR.MINOR.PATCH`, each part 0-255. `version_hook.py` runs before every `tbeam` and `t3s3` build and writes it into the image (`esp_app_desc_t.version`):
 
-- `0.1.0+gabc1234`: built from commit `abc1234`
-- `0.1.0+gabc1234.dirty`: tracked files had uncommitted changes
+- `0.1.3`: built from the release commit, the commit that last changed `version.txt`, with nothing uncommitted. This is the name a release carries on the server
+- `0.1.3+gabc1234`: built from a later commit `abc1234`
+- `0.1.3+gabc1234.dirty`: the files that make the image (`src/`, `lib/`, `boards/`, `platformio.ini`, the `sdkconfig` files, `partitions.csv`, `version.txt`) had uncommitted changes
+
+`release.py` writes the commit into `info.json`, so a release with a plain name still tells where it came from. `src/config_local.h` is not tracked and never marks a build: check it before a release build.
 
 The node prints it on its `BOOT ...` line. `FW_VERSION=0.1.1` in the environment overrides `version.txt` for one build (used for test images). The manifest carries the version packed as `0xMMmmpp00`; build metadata after `+` is ignored when versions are compared.
 
