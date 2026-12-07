@@ -79,12 +79,49 @@ private:
     std::string url_;
 };
 
+/**
+ * The image source of an update, telling the server how far the download is. An old server
+ * answers 400 to a progress report and a lost one costs its timeout, so the first report the
+ * server does not take is the last one sent.
+ */
+class ReportingSource : public IImageSource {
+public:
+    ReportingSource(IImageSource& source, uint32_t imageSize)
+        : source_(source), progress_(imageSize) {}
+
+    bool fetch(const Sink& sink) override {
+        uint32_t bytes = 0;
+        progress_.restart();
+        report(bytes);
+        return source_.fetch([&](const uint8_t* data, size_t size) {
+            if (!sink(data, size)) return false;
+            bytes += static_cast<uint32_t>(size);
+            report(bytes);
+            return true;
+        });
+    }
+
+private:
+    void report(uint32_t bytes) {
+        uint8_t percent = 0;
+        uint32_t nowMs = static_cast<uint32_t>(esp_timer_get_time() / 1000);
+        if (!enabled_ || !progress_.due(bytes, nowMs, percent)) return;
+        enabled_ = OtaReporter::sendProgress("download", percent, bytes);
+    }
+
+    IImageSource& source_;
+    DownloadProgress progress_;
+    bool enabled_ = true;
+};
+
 }  // namespace
 
 void OtaWifiPull::run() {
     std::string base = serverUrl();
     if (base.empty()) return;
     OtaReporter::sendPendingVerdict();
+    // The live view of an update shows that the node reached the server.
+    OtaReporter::sendProgress("connected");
 
     OtaManifest manifest;
     Acceptance acceptance;
@@ -135,7 +172,8 @@ void OtaWifiPull::install(const OtaManifest& manifest, const std::string& imageU
     EspOtaFlash flash;
     MbedSha256 sha;
     OtaStreamWriter writer(flash, sha);
-    HttpSource source(imageUrl);
+    HttpSource http(imageUrl);
+    ReportingSource source(http, manifest.imageSize);
     int64_t start = esp_timer_get_time();
     TransferResult result = OtaTransfer::run(source, writer, manifest);
     uint32_t elapsedMs = static_cast<uint32_t>((esp_timer_get_time() - start) / 1000);

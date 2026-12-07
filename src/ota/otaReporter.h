@@ -17,6 +17,10 @@ struct ReportDetails {
     bool download = false;
     uint32_t downloadMs = 0;
     uint32_t bytes = 0;
+    /** Stage of a progress report: "connected" or "download". */
+    std::string stage;
+    /** Share of the image downloaded, 0 to 100. Sent with the download stage. */
+    int percent = -1;
 };
 
 /**
@@ -30,6 +34,16 @@ class OtaReporter {
 public:
     /** Sends @p event. @return true if the server stored the report. */
     static bool send(ReportEvent event, const ReportDetails& details);
+
+    /**
+     * @brief Tells the server what the node is doing in a window, for the live view of an
+     *        update. It waits little for the answer, so a slow network does not hold an update.
+     * @param stage "connected" or "download".
+     * @param percent share of the image downloaded, -1 when it does not apply.
+     * @param bytes bytes downloaded so far.
+     * @return true if the server took it.
+     */
+    static bool sendProgress(const char* stage, int percent = -1, uint32_t bytes = 0);
 
     /** Sends the verdict (valid or rollback) of the last update attempt if it was not sent yet. */
     static void sendPendingVerdict();
@@ -45,6 +59,6 @@ public:
 
 private:
     /** @return the HTTP status, or -1 if the server could not be reached. */
-    static int post(const std::string& body);
+    static int post(const std::string& body, int timeoutMs);
     static std::string reportUrl();
 };

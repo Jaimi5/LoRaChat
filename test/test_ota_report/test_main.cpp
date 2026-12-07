@@ -83,6 +83,53 @@ TEST(OtaReport, NamesEveryEvent) {
     EXPECT_STREQ(reportEventName(ReportEvent::VALID), "valid");
     EXPECT_STREQ(reportEventName(ReportEvent::ROLLBACK), "rollback");
     EXPECT_STREQ(reportEventName(ReportEvent::FAILED), "failed");
+    EXPECT_STREQ(reportEventName(ReportEvent::PROGRESS), "progress");
+}
+
+TEST(DownloadProgress, ReportsAtOnceAndThenAtEveryStep) {
+    DownloadProgress progress(1000);
+    uint8_t percent = 255;
+    EXPECT_TRUE(progress.due(0, 0, percent));
+    EXPECT_EQ(percent, 0);
+    EXPECT_FALSE(progress.due(99, 5000, percent));
+    EXPECT_TRUE(progress.due(100, 5000, percent));
+    EXPECT_EQ(percent, 10);
+    EXPECT_FALSE(progress.due(199, 10000, percent));
+    EXPECT_TRUE(progress.due(1000, 15000, percent));
+    EXPECT_EQ(percent, 100);
+    EXPECT_FALSE(progress.due(1000, 30000, percent));
+}
+
+TEST(DownloadProgress, KeepsAGapBetweenReports) {
+    DownloadProgress progress(1000);
+    uint8_t percent = 0;
+    EXPECT_TRUE(progress.due(0, 1000, percent));
+    // A fast download passes several steps within the gap: one report covers them.
+    EXPECT_FALSE(progress.due(300, 1000 + DownloadProgress::MIN_GAP_MS - 1, percent));
+    EXPECT_TRUE(progress.due(450, 1000 + DownloadProgress::MIN_GAP_MS, percent));
+    EXPECT_EQ(percent, 45);
+    EXPECT_FALSE(progress.due(499, 60000, percent));
+    EXPECT_TRUE(progress.due(500, 60000, percent));
+    EXPECT_EQ(percent, 50);
+}
+
+TEST(DownloadProgress, StartsAgainForANewAttempt) {
+    DownloadProgress progress(1000);
+    uint8_t percent = 0;
+    EXPECT_TRUE(progress.due(600, 0, percent));
+    progress.restart();
+    EXPECT_TRUE(progress.due(0, 100, percent));
+    EXPECT_EQ(percent, 0);
+}
+
+TEST(DownloadProgress, ToleratesAnImageOfUnknownSizeAndExtraBytes) {
+    DownloadProgress unknown(0);
+    uint8_t percent = 255;
+    EXPECT_TRUE(unknown.due(5000, 0, percent));
+    EXPECT_EQ(percent, 0);
+    DownloadProgress small(10);
+    EXPECT_TRUE(small.due(4000000000U, 0, percent));
+    EXPECT_EQ(percent, 100);
 }
 
 TEST(OtaReport, WritesTheEpochAsAnUnsignedNumber) {
