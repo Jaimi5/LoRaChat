@@ -5,9 +5,8 @@
 #define I2C_SDA 18
 #define I2C_SCL 17
 
-// OLED display (SSD1306), on the I2C bus. These boards work inside closed boxes, where nobody
-// reads it: HAS_DISPLAY is left undefined, the panel is switched off at boot and the user LED
-// shows the status in its place. Define HAS_DISPLAY for a board with a visible display.
+// OLED display (SSD1306), on the I2C bus
+#define HAS_DISPLAY
 #define DISPLAY_RST -1
 
 // LoRa radio (SX1262). LoRaMesher takes DIO1 as the interrupt pin and BUSY as the second pin.

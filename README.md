@@ -47,11 +47,11 @@ The 3.3 V pin stays powered in light sleep and in deep sleep, since the power ch
 
 ### Display and power button
 
-The OLED shows one status screen for 60 s after boot (`DISPLAY_AWAKE_MS` in `src/config.h`) and then sleeps. A board header declares the display with `HAS_DISPLAY`. The T-Beam has it. The node looks for the panel on the I2C bus at boot and, without an answer, logs `No display at I2C address 0x3C` and runs without it.
+The OLED shows one status screen for 60 s after boot (`DISPLAY_AWAKE_MS` in `src/config.h`) and then sleeps. A board header declares the display with `HAS_DISPLAY`. The T-Beam, the T3-S3 and the LoRa32 have it. The node looks for the panel on the I2C bus at boot and, without an answer, logs `No display at I2C address 0x3C` and runs without it.
 
 A node without a working display answers the display commands with "The node has no working display" and never stays awake for the display. It shows the link with the user LED for 60 s after boot and after a button press (`STATUS_LED_AWAKE_MS`). The pattern repeats every 3 s: three short flashes for a good link, two for a fair one, one for a poor one and one long flash without a link.
 
-The T3-S3 is built without `HAS_DISPLAY`: its nodes work inside closed boxes, so the firmware switches the panel off at boot. Its user LED shows the link as described above. The firmware also drives GPIO35 high from boot (`RADIO_POWER_PIN` in `src/boards/t3s3.h`): the pin enables the radio's regulator, and left as an input the radio lost power for an instant on every LED change.
+A board built without `HAS_DISPLAY` switches the panel off at boot and shows the link with its user LED as described above. On the T3-S3 the firmware drives GPIO35 high from boot (`RADIO_POWER_PIN` in `src/boards/t3s3.h`): the pin enables the radio's regulator, and left as an input the radio lost power for an instant on every LED change.
 
 After a power-on the logo comes first, for one second. The screen is redrawn once per second at most, and only when its content changed.
 
