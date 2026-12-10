@@ -19,7 +19,8 @@ CORE_VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)$")
 # Tracked files that make the image. Changes elsewhere (docs, host scripts) do not mark a build.
 IMAGE_INPUTS = ("src", "lib", "boards", "platformio.ini", "partitions.csv", "version.txt",
                 "CMakeLists.txt", "sdkconfig.tbeam", "sdkconfig.tbeam-debug", "sdkconfig.t3s3",
-                "sdkconfig.t3s3-debug", "scripts/ota_tools/version_hook.py")
+                "sdkconfig.t3s3-debug", "sdkconfig.lora32", "sdkconfig.lora32-debug",
+                "scripts/ota_tools/version_hook.py")
 
 
 def core_version(project_dir: Path) -> str:

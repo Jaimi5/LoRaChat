@@ -5,8 +5,10 @@
 #include "boards/tbeam.h"
 #elif defined(T3S3)
 #include "boards/t3s3.h"
+#elif defined(LORA32)
+#include "boards/lora32.h"
 #else
-#error "Unsupported board: define T_BEAM or T3S3"
+#error "Unsupported board: define T_BEAM, T3S3 or LORA32"
 #endif
 
 // Features

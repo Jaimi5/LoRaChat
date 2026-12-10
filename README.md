@@ -116,6 +116,8 @@ The project uses [PlatformIO](https://platformio.org/) with the Arduino framewor
 | `tbeam-debug` | Same image with verbose logs, heap poisoning and heap tracing |
 | `t3s3` | Release image for the LilyGO T3-S3 V1.2 (ESP32-S3, SX1262). Checked on one board with a T-Beam as the other node: boot, battery reading, WiFi, serial console, the radio link in both directions as gateway and as sensor, and the mesh kept in light sleep. OTA and deep sleep were not |
 | `t3s3-debug` | Same image with verbose logs, heap poisoning and heap tracing |
+| `lora32` | Release image for the TTGO LoRa32 V1 (ESP32, SX1276, OLED display, no PMU and no battery reading; the crystal frequency is detected at boot). Checked on one board: boot, serial console and the start of the radio |
+| `lora32-debug` | Same image with verbose logs, heap poisoning and heap tracing |
 | `native` | Unit tests of the pure logic in `lib/` (GoogleTest) |
 
 ```bash

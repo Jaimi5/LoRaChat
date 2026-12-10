@@ -48,6 +48,8 @@ INVENTORY_FIELDS = ["time", "mac", "node", "ver", "bl", "key", "ap_ssid", "wifi_
 CHECKS = ["boot", "bl", "pmu", "key", "mesh", "wifi"]
 # esptool chip name and bootloader offset by the chip id of the image header.
 CHIPS = {0: ("esp32", "0x1000"), 9: ("esp32s3", "0x0")}
+# Boards with neither a PMU nor a battery measurement: /power answers pmu=none on them.
+ENVS_WITHOUT_POWER_CHIP = {"lora32", "lora32-debug"}
 IMAGE_MAGIC = 0xE9
 IMAGE_CHIP_ID_OFFSET = 12
 MESH_POLL_S = 10.0
@@ -88,6 +90,13 @@ class ReleaseImages:
             return ""
         return json.loads(info.read_text()).get("bootloader_sha256", "")[:6]
 
+    def has_power_chip(self) -> bool:
+        """@return false for a board that cannot measure its supply, from the env of info.json."""
+        info = self.firmware.parent / "info.json"
+        if not info.is_file():
+            return True
+        return json.loads(info.read_text()).get("env", "") not in ENVS_WITHOUT_POWER_CHIP
+
 
 def chip_of(bootloader: Path) -> Tuple[str, str]:
     """@return the esptool chip name and the bootloader offset for the chip the image was built
@@ -126,6 +135,15 @@ def parse_ports(text: str) -> List[str]:
     if not ports or len(set(ports)) != len(ports):
         raise FloorError(f"bad port list {text!r}")
     return ports
+
+
+def read_wifi_file(path: Path) -> Tuple[str, str]:
+    """@return the network name and the password, the first two lines of @p path."""
+    lines = [line.strip() for line in Path(path).read_text(encoding="utf-8-sig").splitlines()]
+    lines = [line for line in lines if line]
+    if len(lines) != 2:
+        raise FloorError(f"{path} must hold two lines: the network name and the password")
+    return lines[0], lines[1]
 
 
 def parse_mac(esptool_output: str) -> str:
@@ -248,12 +266,14 @@ def check_server(port, server: Optional[str], timeout: float) -> str:
 
 
 def run_checks(port, boot: Dict[str, str], expected_bl: str, fingerprint: str,
-               server: Optional[str], mesh_timeout: float, wifi_timeout: float) -> Dict[str, str]:
-    """@return one result per name in CHECKS ("ok" or what failed) and the power chip model."""
+               server: Optional[str], mesh_timeout: float, wifi_timeout: float,
+               power_chip: bool = True) -> Dict[str, str]:
+    """@return one result per name in CHECKS ("ok" or what failed) and the power chip model.
+    With @p power_chip false the board is expected to have no power chip."""
     results = {"boot": "ok" if boot.get("state") == "VALID" else boot.get("state", "?"),
                "bl": "ok" if boot.get("bl") == expected_bl else boot.get("bl", "?")}
     pmu = parse_power(command(port, "/power"))
-    results["pmu"] = "ok" if pmu != "none" else "none"
+    results["pmu"] = "ok" if (pmu != "none") == power_chip else pmu
     results["key"] = "ok" if fingerprint in command(port, "/key") else "wrong key"
     results["mesh"] = "ok" if has_route(port, mesh_timeout) else "no neighbour"
     results["wifi"] = check_server(port, server, wifi_timeout)
@@ -344,7 +364,8 @@ def run_board(port_name: str, args, images: ReleaseImages, key: bytes,
                 boot = wait_for_restart(port)
                 time.sleep(3)
             results = run_checks(port, boot, images.expected_bootloader(), row["key"],
-                                 args.ota_server, args.mesh_timeout, args.wifi_timeout)
+                                 args.ota_server, args.mesh_timeout, args.wifi_timeout,
+                                 images.has_power_chip())
             row["pmu"] = results["pmu_model"]
             row["checks"], row["result"] = summarize(results)
             say(f"{port_name}: {row['result']} {row['checks']}")
@@ -361,6 +382,9 @@ def main(argv=None) -> int:
     parser.add_argument("--port", required=True, help="serial port, or several separated by ,")
     parser.add_argument("--key-file", type=Path, required=True)
     parser.add_argument("--wifi-ssid", help="store this network (the password is asked for)")
+    parser.add_argument("--wifi-file", type=Path,
+                        help="store the network of this file (name, then password, one per "
+                             "line); nothing is asked")
     parser.add_argument("--role", choices=["sensor", "gateway"])
     parser.add_argument("--keep-nvs", action="store_true", help="do not erase NVS")
     parser.add_argument("--inventory", type=Path, default=Path("nodes.csv"))
@@ -378,7 +402,9 @@ def main(argv=None) -> int:
         ports = parse_ports(args.port)
         key = ap_pass.load_key(args.key_file)
         wifi = None
-        if args.wifi_ssid:
+        if args.wifi_file:
+            wifi = read_wifi_file(args.wifi_file)
+        elif args.wifi_ssid:
             wifi = (args.wifi_ssid, getpass.getpass(f"Password for {args.wifi_ssid}: "))
         images = ReleaseImages.from_folder(args.release)
         images.check()

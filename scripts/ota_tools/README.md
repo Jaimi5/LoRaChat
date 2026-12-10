@@ -19,6 +19,7 @@ python3 -m pytest scripts/ota_tools/tests test/host # tests of these tools
 | `fw_server.py` | Bench firmware server for the WiFi pull, with injected faults |
 | `ap_pass.py` | Deployment key, and the name, password and QR text of a node's access point |
 | `flash_floor.py` | Flashes the floor image on nodes over USB (several in parallel), provisions them (key, WiFi, role, inventory) and checks them before deployment |
+| `floor_station.py` | Provisioning station: watches the USB ports and runs `flash_floor.py` on every node that is plugged in, several at once |
 
 | `lmcmd.py` | Signs commands for nodes, and encrypts WiFi credentials for `/maint.wifi` |
 | `ap_upload.py` | Bench: uploads a bundle to a node's access point through a second T-Beam (`extras/bench_ap_bridge`) |
@@ -242,7 +243,9 @@ python flash_floor.py D:\path\to\release\tbeam\0.2.0+gabc1234 --port COM6,COM7,C
     --check --ota-server http://loramesher.com/fw/tbeam/
 ```
 
-It writes bootloader, partition table, an erased NVS (`--keep-nvs` keeps it), erased `otadata` and the image in `app0`, resets the node once, waits for its `BOOT` line, then sends `/key.set` (and checks the fingerprint), `/maint.wifi` (asks for the password) and `/role.set`. Each node adds a row to the inventory: MAC, node address, version, bootloader hash, key fingerprint, AP name and the WiFi QR text for its sticker. The QR text contains the AP password, so keep the inventory like the key.
+It writes bootloader, partition table, an erased NVS (`--keep-nvs` keeps it), erased `otadata` and the image in `app0`, resets the node once, waits for its `BOOT` line, then sends `/key.set` (and checks the fingerprint), `/maint.wifi` (asks for the password, or takes name and password from the two lines of `--wifi-file`) and `/role.set`. Each node adds a row to the inventory: MAC, node address, version, bootloader hash, key fingerprint, AP name and the WiFi QR text for its sticker. The QR text contains the AP password, so keep the inventory like the key.
+
+`floor_station.py` does the same without naming ports: it asks for the hotspot once (or reads `--wifi-file`), then flashes, provisions and checks each board as it is plugged in, picking the `t3s3` or `tbeam` release of `version.txt` by the USB chip (`--board lora32` for a LoRa32, which looks like a T-Beam on USB). `--ignore COM8` leaves a port alone, `--wifi-only` stores a new maintenance WiFi on provisioned nodes without flashing, and `--watch` only lists what is plugged in.
 
 Several ports (comma separated) are flashed and provisioned in parallel. With `--check` each node is then tested before it joins the deployment; a gateway must be running for the mesh check:
 
