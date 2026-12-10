@@ -272,7 +272,9 @@ def run_checks(port, boot: Dict[str, str], expected_bl: str, fingerprint: str,
     With @p power_chip false the board is expected to have no power chip."""
     results = {"boot": "ok" if boot.get("state") == "VALID" else boot.get("state", "?"),
                "bl": "ok" if boot.get("bl") == expected_bl else boot.get("bl", "?")}
-    pmu = parse_power(command(port, "/power"))
+    # Install mode keeps a sensor awake, so its console answers for the whole check.
+    command(port, "/install")
+    pmu =parse_power(command(port, "/power"))
     results["pmu"] = "ok" if (pmu != "none") == power_chip else pmu
     results["key"] = "ok" if fingerprint in command(port, "/key") else "wrong key"
     results["mesh"] = "ok" if has_route(port, mesh_timeout) else "no neighbour"

@@ -264,7 +264,7 @@ A command from MQTT that waits for its reply can be cancelled: publish `<node> <
 | `/report.set <seconds>`, `/report.set default` | Signed | Stores the monitor report interval, from 60 to 43200 s, and applies it at once without a restart: a report goes out with the new `interval_s`. `default` or `0` removes the stored value. Any other value is a bad argument. Replies `Report interval set to <n> s` or `Report interval set to default (300 s)`. Error 128 means that the interval could not be stored, and the old one stays in force |
 | `/role.set gateway`, `/role.set sensor` | Signed | Stores the role and restarts the node. Refused while a newly installed image is still being verified |
 | `/sleep` | Open | Sleep mode and sleep fraction (stored or default) and the light and deep sleeps since power-on |
-| `/sleep.set none\|light\|deep` | Signed | Stores how a sensor's MCU sleeps through the SLEEP slots and restarts the node. Refused while a new image is being verified |
+| `/sleep.set none\|light\|deep` | Signed | Stores how a sensor's MCU sleeps through the SLEEP slots and restarts the node. Without a stored mode a sensor uses light sleep (`LORA_DEFAULT_SLEEP_MODE` in `src/config.h`). Refused while a new image is being verified |
 | `/sleep.fraction <0-90>` | Signed | Stores the minimum share of the superframe the network sleeps (used by the network manager, i.e. the gateway) and restarts the node |
 | `/key` | Open | Whether a deployment key is stored, and its fingerprint (compare with `ap_pass.py show`) |
 | `/key.set <64 hex digits>` | local | Stores the deployment key (created with `scripts/ota_tools/ap_pass.py keygen`) |

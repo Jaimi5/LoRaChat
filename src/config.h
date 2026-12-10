@@ -97,7 +97,9 @@
 #define LORA_SYNC_WORD 20U  // Network identifier (0-255)
 #define LORA_CRC true
 #define LORA_PREAMBLE_LENGTH 8U
-#define LORA_DUTY_CYCLE 1.0f
+// Share of the time the network manager may transmit: the limit of the 869.4 to 869.65 MHz
+// band. The manager lengthens the superframe with SLEEP slots to stay under it.
+#define LORA_DUTY_CYCLE 0.10f
 #define LORA_MAX_PACKET_SIZE 255
 // Max message bytes handed to LoRaMesher: packet size minus the 10-byte LoRaMesher DATA
 // overhead (6-byte BaseHeader + 4-byte DataHeader).
@@ -105,6 +107,8 @@
 // Minimum share of the superframe the network sleeps; the network manager's stored
 // /sleep.fraction overrides it.
 #define LORA_MIN_SLEEP_FRACTION 0
+// How the MCU of a sensor sleeps through the SLEEP slots until /sleep.set stores another mode.
+#define LORA_DEFAULT_SLEEP_MODE SleepMode::LIGHT
 // Sensors in deep-sleep mode (/sleep.set deep): shortest run of SLEEP slots worth a deep
 // sleep (a reboot), and the time from the wake-up to the mesh running again. A T-Beam resumes
 // about 1.0 s after the reset with INFO logs (bench, 2026-10-13); 1500 ms leaves 50 % margin.

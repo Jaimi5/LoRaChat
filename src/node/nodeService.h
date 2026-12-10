@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include "config.h"
 #include "message/messageService.h"
 #include "nodeCommandService.h"
 #include "nodeRole.h"
@@ -77,7 +78,7 @@ private:
 
     NodeRole role_ = NodeRole::SENSOR;
     bool stored_ = false;
-    SleepMode sleepMode_ = SleepMode::NONE;
+    SleepMode sleepMode_ = LORA_DEFAULT_SLEEP_MODE;
     bool sleepModeStored_ = false;
     int sleepFraction_ = -1;
 };
