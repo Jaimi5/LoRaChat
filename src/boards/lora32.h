@@ -24,6 +24,7 @@
 #define LED_ON HIGH
 #define LED_OFF LOW
 
-// The board has no PMU and no battery measurement. The PRG button takes the place of the power
-// key.
+// The board has no PMU and no battery measurement: it is taken as running from its USB supply,
+// which is what an update needs to know. The PRG button takes the place of the power key.
+#define POWER_ALWAYS_EXTERNAL
 #define USER_BUTTON_PIN 0

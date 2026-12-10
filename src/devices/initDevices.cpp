@@ -350,6 +350,12 @@ bool InitDevices::readPower(PowerState& out) {
     out.externalPower = false;
     out.charging = false;
     return true;
+#elif defined(POWER_ALWAYS_EXTERNAL)
+    out.externalPower = true;
+    out.batteryPresent = false;
+    out.batteryMv = 0;
+    out.charging = false;
+    return true;
 #else
     return false;
 #endif
