@@ -204,10 +204,11 @@ void LoRaMeshService::initLoraMesherService(bool networkManager, SleepMode sleep
         running_ = true;
         ESP_LOGI(LMS_TAG, "LoraMesher v2 initialized");
         createReceiveTask();
-        startStoppedWatch();
     } else {
-        ESP_LOGE(LMS_TAG, "LoraMesher v2 Start failed");
+        ESP_LOGE(LMS_TAG, "LoraMesher v2 Start failed: %s", result.GetErrorMessage().c_str());
     }
+    // Also after a failed start: the node restarts and tries again.
+    startStoppedWatch();
 #endif
 }
 
@@ -316,8 +317,7 @@ void LoRaMeshService::standby() {
 }
 
 bool LoRaMeshService::meshStackPresent() {
-    if (!running_) return true;
-    return mesher_->GetLoRaMeshProtocol() != nullptr;
+    return running_ && mesher_ && mesher_->GetLoRaMeshProtocol() != nullptr;
 }
 
 void LoRaMeshService::startStoppedWatch() {

@@ -97,7 +97,7 @@ public:
 
     void standby();
 
-    /** @return false when the mesh stack started and is no longer there. */
+    /** @return false when the mesh stack did not start or is no longer there. */
     bool meshStackPresent();
 
     /** @return true once the mesh stack has started. */
