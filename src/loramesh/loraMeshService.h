@@ -97,6 +97,9 @@ public:
 
     void standby();
 
+    /** @return false when the mesh stack started and is no longer there. */
+    bool meshStackPresent();
+
     /** @return true once the mesh stack has started. */
     bool isRunning() const { return running_; }
 
@@ -158,6 +161,13 @@ public:
     size_t GetTxQueueSize() const;
 
 private:
+    /** Restarts the node when the mesh stack stays stopped for MESH_STOPPED_RESTART_S. */
+    void startStoppedWatch();
+    static void checkStopped(void*);
+    /** Set by standby(): the mesh was stopped on purpose, for an update. */
+    std::atomic<bool> standby_{false};
+    /** Clock of the first check that found the mesh stopped in ms, 0 while it runs. */
+    uint32_t stoppedSinceMs_ = 0;
     /** Set after mesher_ exists and has started, so other tasks may read through it. */
     std::atomic<bool> running_{false};
     /** Clock of the last received message in ms, 0 while there is none. */

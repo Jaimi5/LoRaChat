@@ -204,6 +204,7 @@ void LoRaMeshService::initLoraMesherService(bool networkManager, SleepMode sleep
         running_ = true;
         ESP_LOGI(LMS_TAG, "LoraMesher v2 initialized");
         createReceiveTask();
+        startStoppedWatch();
     } else {
         ESP_LOGE(LMS_TAG, "LoraMesher v2 Start failed");
     }
@@ -308,9 +309,48 @@ void LoRaMeshService::removeGateway() {
 }
 
 void LoRaMeshService::standby() {
+    standby_ = true;
     if (mesher_) {
         mesher_->Stop();
     }
+}
+
+bool LoRaMeshService::meshStackPresent() {
+    if (!running_) return true;
+    return mesher_->GetLoRaMeshProtocol() != nullptr;
+}
+
+void LoRaMeshService::startStoppedWatch() {
+    static constexpr uint64_t CHECK_PERIOD_US = MESH_STOPPED_CHECK_S * 1000000ULL;
+    esp_timer_create_args_t args = {};
+    args.callback = &checkStopped;
+    args.name = "meshStopped";
+    args.skip_unhandled_events = true;
+    esp_timer_handle_t timer = nullptr;
+    if (esp_timer_create(&args, &timer) != ESP_OK ||
+        esp_timer_start_periodic(timer, CHECK_PERIOD_US) != ESP_OK) {
+        ESP_LOGE(LMS_TAG, "Mesh watch timer could not be started");
+    }
+}
+
+void LoRaMeshService::checkStopped(void*) {
+    auto& svc = LoRaMeshService::getInstance();
+    if (!svc.standby_ && svc.meshStackPresent()) {
+        svc.stoppedSinceMs_ = 0;
+        return;
+    }
+    uint32_t now = clockMs();
+    if (svc.stoppedSinceMs_ == 0) {
+        svc.stoppedSinceMs_ = now == 0 ? 1 : now;
+        ESP_LOGW(LMS_TAG, "Mesh stopped, restart in %u s unless it ends first",
+                 static_cast<unsigned>(MESH_STOPPED_RESTART_S));
+        return;
+    }
+    if (now - svc.stoppedSinceMs_ < MESH_STOPPED_RESTART_S * 1000UL) return;
+    ESP_LOGE(LMS_TAG, "Mesh stopped for %u s, restarting",
+             static_cast<unsigned>(MESH_STOPPED_RESTART_S));
+    vTaskDelay(pdMS_TO_TICKS(100));
+    esp_restart();
 }
 
 bool LoRaMeshService::hasMeshContact() {

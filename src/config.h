@@ -107,6 +107,12 @@
 // Minimum share of the superframe the network sleeps; the network manager's stored
 // /sleep.fraction overrides it.
 #define LORA_MIN_SLEEP_FRACTION 0
+// A node whose mesh stack has stopped for this long restarts. An update stops the mesh, so
+// this is also the longest an update may take.
+#define MESH_STOPPED_RESTART_S 600
+// How often the node looks whether its mesh stack is still there. The check does not wake a
+// sleeping node: one that was due during a sleep runs once at the wake-up.
+#define MESH_STOPPED_CHECK_S 120
 // How the MCU of a sensor sleeps through the SLEEP slots until /sleep.set stores another mode.
 #define LORA_DEFAULT_SLEEP_MODE SleepMode::LIGHT
 // Sensors in deep-sleep mode (/sleep.set deep): shortest run of SLEEP slots worth a deep
